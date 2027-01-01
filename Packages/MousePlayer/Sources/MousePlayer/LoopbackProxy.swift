@@ -90,11 +90,18 @@ public final class LoopbackProxy: @unchecked Sendable {
                 self.respond(connection: connection, status: "400 Bad Request", contentType: "text/plain", body: Data())
                 return
             }
-            self.fetchAndForward(connection: connection, target: target)
+            var rangeHeader: String?
+            for rawLine in text.split(separator: "\r\n").dropFirst() {
+                let kv = rawLine.split(separator: ":", maxSplits: 1)
+                if kv.count == 2, kv[0].trimmingCharacters(in: .whitespaces).lowercased() == "range" {
+                    rangeHeader = kv[1].trimmingCharacters(in: .whitespaces)
+                }
+            }
+            self.fetchAndForward(connection: connection, target: target, rangeHeader: rangeHeader)
         }
     }
 
-    private func fetchAndForward(connection: NWConnection, target: String) {
+    private func fetchAndForward(connection: NWConnection, target: String, rangeHeader: String?) {
         Task.detached(priority: .userInitiated) { [self] in
             do {
                 guard let url = URL(string: target) else {
@@ -103,6 +110,7 @@ public final class LoopbackProxy: @unchecked Sendable {
                 }
                 var request = URLRequest(url: url, timeoutInterval: 10)
                 for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+                if let rangeHeader { request.setValue(rangeHeader, forHTTPHeaderField: "Range") }
                 recordUpstream(target, headers: headers)
                 let (data, response) = try await URLSession.shared.data(for: request)
                 let http = response as? HTTPURLResponse
@@ -120,7 +128,8 @@ public final class LoopbackProxy: @unchecked Sendable {
                 let reason = status == 200 ? "OK" : "Partial Content"
                 respond(
                     connection: connection, status: "\(status) \(reason)",
-                    contentType: contentType.isEmpty ? "application/octet-stream" : contentType, body: body)
+                    contentType: contentType.isEmpty ? "application/octet-stream" : contentType, body: body,
+                    contentRange: http?.value(forHTTPHeaderField: "Content-Range"))
             } catch {
                 respond(
                     connection: connection, status: "502 Bad Gateway", contentType: "text/plain",
@@ -129,9 +138,15 @@ public final class LoopbackProxy: @unchecked Sendable {
         }
     }
 
-    private func respond(connection: NWConnection, status: String, contentType: String, body: Data) {
-        var head =
-            "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+    private func respond(
+        connection: NWConnection, status: String, contentType: String, body: Data, contentRange: String? = nil
+    ) {
+        var extra = "Accept-Ranges: bytes\r\n"
+        if let contentRange {
+            extra += "Content-Range: \(contentRange)\r\n"
+        }
+        let head =
+            "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\n\(extra)Connection: close\r\n\r\n"
         var payload = Data(head.utf8)
         payload.append(body)
         connection.send(content: payload, completion: .contentProcessed { _ in connection.cancel() })
