@@ -103,11 +103,20 @@ jobs:
           SCHEME="MousePlayer"
           echo "Using scheme: $SCHEME"
           set +e
-          xcodebuild test \
-            -scheme "$SCHEME" \
+          xcodebuild build-for-testing \
+            -scheme "MousePlayer" \
             -destination "platform=iOS Simulator,id=$UDID" \
             -skipPackagePluginValidation \
             -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_SUPPRESS_WARNINGS=NO \
+            OTHER_SWIFT_FLAGS="-Xfrontend -warnings-as-errors" \
+            2>&1 | tee "$RUNNER_TEMP/s3-build.log" | tail -n 40
+          BUILD_EXIT="${PIPESTATUS[0]}"
+          if [ "$BUILD_EXIT" != "0" ]; then tail -n 80 "$RUNNER_TEMP/s3-build.log"; echo "BUILD_EXIT=$BUILD_EXIT"; exit 1; fi
+          xcodebuild test-without-building \
+            -scheme "MousePlayer" \
+            -destination "platform=iOS Simulator,id=$UDID" \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/s3-xcodebuild.log" | grep -E "SPIKE-S3|Test Case|passed|failed|error:|Testing failed" | tail -n 80
           XCODE_EXIT="${PIPESTATUS[0]}"
