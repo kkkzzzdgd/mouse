@@ -26,7 +26,17 @@ let package = Package(
                 .product(name: "MouseModels", package: "MouseCore"),
                 .product(name: "MPVKit", package: "MPVKit"),
             ],
-            swiftSettings: packageSettings
+            swiftSettings: packageSettings,
+            linkerSettings: [
+                .linkedFramework("CoreText"),
+                .linkedFramework("CoreMedia"),
+                .linkedFramework("CoreVideo"),
+                .linkedFramework("Metal"),
+                .linkedFramework("QuartzCore"),
+                .linkedFramework("UIKit"),
+                .linkedFramework("AudioToolbox"),
+                .linkedFramework("Accelerate"),
+            ]
         ),
         .testTarget(
             name: "MousePlayerTests",
