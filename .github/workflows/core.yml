@@ -1,7 +1,9 @@
 name: Core
 
 # MouseCore must build and pass its tests on every platform it touches: Windows and Linux for the
-# local development loop, macOS as the stand-in for iOS. Formatting and linting run once.
+# local development loop, macOS as the stand-in for iOS. MouseNetworking builds everywhere too
+# (corelibs-foundation has URLSession); MousePersistence depends on GRDB, whose Linux support is
+# community-maintained, so it runs on macOS only. Formatting and linting run once.
 #
 # Swift 6.4.4 is not carried by swift-actions/setup-swift@v2 (its built-in list stops at 6.2 and
 # never included Windows), so Linux installs the official tarball and Windows uses the community
@@ -25,17 +27,32 @@ env:
 
 jobs:
   test:
-    name: swift test · ${{ matrix.name }}
+    name: ${{ matrix.package }} · ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Ubuntu
+          - package: MouseCore
+            name: Ubuntu
             os: ubuntu-24.04
-          - name: Windows
+          - package: MouseCore
+            name: Windows
             os: windows-latest
-          - name: macOS
+          - package: MouseCore
+            name: macOS
+            os: macos-latest
+          - package: MouseNetworking
+            name: Ubuntu
+            os: ubuntu-24.04
+          - package: MouseNetworking
+            name: Windows
+            os: windows-latest
+          - package: MouseNetworking
+            name: macOS
+            os: macos-latest
+          - package: MousePersistence
+            name: macOS
             os: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,12 +87,12 @@ jobs:
       - name: Cache SwiftPM build directory
         uses: actions/cache@v6
         with:
-          path: Packages/MouseCore/.build
-          key: swiftpm-${{ runner.os }}-${{ hashFiles('Packages/MouseCore/Package.swift') }}
+          path: Packages/${{ matrix.package }}/.build
+          key: swiftpm-${{ matrix.package }}-${{ runner.os }}-${{ hashFiles(format('Packages/{0}/Package.swift', matrix.package), 'Packages/MouseCore/Package.swift') }}
 
       - name: Test
         shell: bash
-        run: swift test --package-path Packages/MouseCore --parallel
+        run: swift test --package-path Packages/${{ matrix.package }} --parallel
 
   lint:
     name: Format & lint

@@ -40,10 +40,12 @@ line_length:
   ignores_interpolated_strings: true
   ignores_multiline_strings: true
 identifier_name:
-  # `identifiers in the models follow the CMS field names; single letters and crypto shorthand
-  # come from the AES, Base64 and calendar algorithms.
+  # Identifiers in the models follow the CMS field names; single letters and crypto shorthand
+  # come from the AES, Base64 and calendar algorithms; `db` is the conventional GRDB closure
+  # parameter.
   excluded:
     - id
+    - db
     - a
     - b
     - p
