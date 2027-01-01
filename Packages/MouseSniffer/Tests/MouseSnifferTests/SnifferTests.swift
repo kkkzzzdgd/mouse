@@ -152,7 +152,7 @@ struct SnifferTests {
     }
 
     /// Three fixture pages: hls.js playback, a plain `<video src>`, and a nested iframe.
-    static func routes(hlsJS: String) -> (String) -> LocalFixtureServer.Response {
+    static func routes(hlsJS: String) -> @Sendable (String) -> LocalFixtureServer.Response {
         { path in
             switch path {
             case "/page-hls": return LocalFixtureServer.Response(body: Data(hlsPageHTML.utf8))
