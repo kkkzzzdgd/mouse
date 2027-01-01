@@ -138,11 +138,12 @@ public enum CMSResponseParser {
         let name = fields.text(of: "name")
         guard !id.isEmpty || !name.isEmpty else { return nil }
         let sources =
-            (fields.first(named: "dl") ?? video.first(named: "dl")).map { dl in
-                dl.all(named: "dd").compactMap { dd -> PlayFrom? in
-                    let episodes = PlayURL.episodes(from: dd.text)
+            (fields.first(named: "dl") ?? video.first(named: "dl")).map { definitionList in
+                definitionList.all(named: "dd").compactMap { definitionEntry -> PlayFrom? in
+                    let episodes = PlayURL.episodes(from: definitionEntry.text)
                     guard !episodes.isEmpty else { return nil }
-                    return PlayFrom(flag: dd.attribute("flag") ?? dd.text(of: "flag"), episodes: episodes)
+                    return PlayFrom(
+                        flag: definitionEntry.attribute("flag") ?? definitionEntry.text(of: "flag"), episodes: episodes)
                 }
             } ?? []
         let item = VodItem(

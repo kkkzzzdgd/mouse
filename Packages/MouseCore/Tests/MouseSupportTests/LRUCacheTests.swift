@@ -12,10 +12,10 @@ struct SplitMix64: RandomNumberGenerator {
 
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
+        var mixed = state
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        return mixed ^ (mixed >> 31)
     }
 }
 
@@ -141,7 +141,6 @@ struct LRUCacheTests {
         cache.removeAll()
         #expect(cache.isEmpty)
         #expect(cache.totalCost == 0)
-        #expect(cache.count == 0)
         #expect(cache.set(9, forKey: 9) == true)
         #expect(cache[9] == 9)
     }

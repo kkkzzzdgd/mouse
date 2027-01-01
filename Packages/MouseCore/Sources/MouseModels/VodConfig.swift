@@ -80,10 +80,19 @@ public struct VodConfig: Sendable, Hashable {
         header = HTTPHeaders(headerObject: json["header"])
 
         // Sites that only reference another subscription are depots, not sites.
-        var siteEntries = (json["sites"].arrayValue ?? []).filter { !DepotReference.isReference($0) }
-        let references = (json["sites"].arrayValue ?? []).filter(DepotReference.isReference)
-        if siteEntries.isEmpty { siteEntries = Self.sites(fromWebsites: json["websites"]) }
+        let siteEntries = json["sites"].arrayValue ?? []
+        let references = siteEntries.filter(DepotReference.isReference)
+        parseSites(siteEntries.filter { !DepotReference.isReference($0) }, websites: json["websites"], spider: spider)
+        parseParses(json["parses"])
+        parseLives(json["lives"])
+        rules = (json["rules"].arrayValue ?? []).compactMap(HostRule.init(json:))
+        depots = (json["urls"].arrayValue ?? []).compactMap(DepotReference.init(json:))
+        depots += references.compactMap(DepotReference.init(json:))
+    }
 
+    /// Parses the site entries under unique keys, falling back to `websites[]` when none are left.
+    private mutating func parseSites(_ entries: [JSONValue], websites: JSONValue?, spider: String?) {
+        let siteEntries = entries.isEmpty ? Self.sites(fromWebsites: websites) : entries
         var usedKeys = Set<SiteKey>()
         for (index, entry) in siteEntries.enumerated() {
             guard var site = Site(json: entry, defaultSpider: spider) else {
@@ -92,14 +101,9 @@ public struct VodConfig: Sendable, Hashable {
             }
             if usedKeys.contains(site.key) {
                 // Keep the site, but under a key that does not collide with an earlier one.
-                var serial = 2
-                var candidate = SiteKey("\(site.key.rawValue)-\(serial)")
-                while usedKeys.contains(candidate) {
-                    serial += 1
-                    candidate = SiteKey("\(site.key.rawValue)-\(serial)")
-                }
-                issues.append(.init(.duplicateSiteKey, "\(site.key.rawValue) -> \(candidate.rawValue)"))
-                site.key = candidate
+                let unique = Self.uniqueKey(for: site.key, used: usedKeys)
+                issues.append(.init(.duplicateSiteKey, "\(site.key.rawValue) -> \(unique.rawValue)"))
+                site.key = unique
             }
             usedKeys.insert(site.key)
             if case .other(let raw) = site.type {
@@ -107,26 +111,37 @@ public struct VodConfig: Sendable, Hashable {
             }
             sites.append(site)
         }
+    }
 
-        for (index, entry) in (json["parses"].arrayValue ?? []).enumerated() {
+    /// `key`, then `key-2`, `key-3`… until a key is free.
+    private static func uniqueKey(for key: SiteKey, used: Set<SiteKey>) -> SiteKey {
+        var serial = 2
+        var candidate = SiteKey("\(key.rawValue)-\(serial)")
+        while used.contains(candidate) {
+            serial += 1
+            candidate = SiteKey("\(key.rawValue)-\(serial)")
+        }
+        return candidate
+    }
+
+    private mutating func parseParses(_ raw: JSONValue?) {
+        for (index, entry) in (raw?.arrayValue ?? []).enumerated() {
             guard let parse = Parse(json: entry) else {
                 issues.append(.init(.incompleteParse, "parses[\(index)] lacks url"))
                 continue
             }
             parses.append(parse)
         }
+    }
 
-        for (index, entry) in (json["lives"].arrayValue ?? []).enumerated() {
+    private mutating func parseLives(_ raw: JSONValue?) {
+        for (index, entry) in (raw?.arrayValue ?? []).enumerated() {
             guard let live = LiveConfig(json: entry) else {
                 issues.append(.init(.incompleteLive, "lives[\(index)] lacks url or channels"))
                 continue
             }
             lives.append(live)
         }
-
-        rules = (json["rules"].arrayValue ?? []).compactMap(HostRule.init(json:))
-        depots = (json["urls"].arrayValue ?? []).compactMap(DepotReference.init(json:))
-        depots += references.compactMap(DepotReference.init(json:))
     }
 
     /// `websites[]` of a NowShowTime-style subscription (`{id, name, jsUrl}`) as XPTV sites.

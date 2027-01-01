@@ -31,6 +31,12 @@ public final class MemorySettingsStorage: SettingsStorage, @unchecked Sendable {
         defer { lock.unlock() }
         return values.count
     }
+
+    public var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return values.isEmpty
+    }
 }
 
 /// One step that lifts a stored value from one version to the next.
@@ -97,7 +103,7 @@ public struct Setting<Value: Codable> {
             return decode(envelope.value, with: decoder).map(SettingsRead.current) ?? .damaged
         }
         guard envelope.formatVersion < version,
-            let json = Self.migrate(envelope.value, from: envelope.formatVersion, to: version, with: migrations)
+            let json = migrate(envelope.value, from: envelope.formatVersion, to: version)
         else {
             return .unreadable(storedVersion: envelope.formatVersion)
         }
@@ -135,9 +141,7 @@ public struct Setting<Value: Codable> {
         return try? decoder.decode(Value.self, from: data)
     }
 
-    private static func migrate(_ json: JSONValue, from start: Int, to end: Int, with migrations: [SettingsMigration])
-        -> JSONValue?
-    {
+    private func migrate(_ json: JSONValue, from start: Int, to end: Int) -> JSONValue? {
         var json = json
         for step in start..<end {
             guard let migration = migrations.first(where: { $0.fromVersion == step }) else { return nil }

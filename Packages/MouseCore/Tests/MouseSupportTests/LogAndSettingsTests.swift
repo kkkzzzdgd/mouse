@@ -86,7 +86,7 @@ struct SettingsStoreTests {
         setting.write(prefs, to: storage)
         #expect(setting.read(from: storage) == prefs)
         setting.remove(from: storage)
-        #expect(setting.load(from: storage) == .missing && storage.count == 0)
+        #expect(setting.load(from: storage) == .missing && storage.isEmpty)
     }
 
     @Test("Older versions are migrated on read and written back")

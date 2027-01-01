@@ -58,22 +58,33 @@ public struct LogEvent: Sendable, Hashable, Codable {
         let millis = Int(((timestamp - Double(whole)) * 1000).rounded(.down))
         let days = whole / 86_400
         let secondsOfDay = whole % 86_400
-        let (hour, minute, second) = (secondsOfDay / 3_600, secondsOfDay % 3_600 / 60, secondsOfDay % 60)
-        let (year, month, day) = civil(fromDays: days)
-        return String(format: "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", year, month, day, hour, minute, second, millis)
+        let hour = secondsOfDay / 3_600
+        let minute = secondsOfDay % 3_600 / 60
+        let second = secondsOfDay % 60
+        let date = civil(fromDays: days)
+        return String(
+            format: "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", date.year, date.month, date.day, hour, minute, second, millis
+        )
+    }
+
+    /// A Gregorian calendar date.
+    private struct CivilDate {
+        var year: Int
+        var month: Int
+        var day: Int
     }
 
     /// Days since 1970-01-01 to a Gregorian date (Howard Hinnant's algorithm).
-    private static func civil(fromDays days: Int) -> (year: Int, month: Int, day: Int) {
-        let z = days + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let dayOfEra = z - era * 146_097
+    private static func civil(fromDays days: Int) -> CivilDate {
+        let dayNumber = days + 719_468
+        let era = (dayNumber >= 0 ? dayNumber : dayNumber - 146_096) / 146_097
+        let dayOfEra = dayNumber - era * 146_097
         let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
         let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
         let shiftedMonth = (5 * dayOfYear + 2) / 153
         let day = dayOfYear - (153 * shiftedMonth + 2) / 5 + 1
         let month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9
-        return (yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, day)
+        return CivilDate(year: yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month: month, day: day)
     }
 }
 
@@ -119,6 +130,8 @@ public final class MemoryLogSink: LogSink, @unchecked Sendable {
 /// line can reach the console, a file or the system log. Secrets are masked with
 /// ``SecretRedactor`` at the door; callers never have to remember to.
 public enum Log {
+    private typealias Fields = [String: String]
+
     private final class State: @unchecked Sendable {
         let lock = NSLock()
         var sink: LogSink?
@@ -165,8 +178,7 @@ public enum Log {
         emit(.error, category, message, fields)
     }
 
-    private static func emit(_ level: LogLevel, _ category: LogCategory, _ message: String, _ fields: [String: String])
-    {
+    private static func emit(_ level: LogLevel, _ category: LogCategory, _ message: String, _ fields: Fields) {
         state.lock.lock()
         guard let sink = state.sink, level >= state.minimumLevel else {
             state.lock.unlock()

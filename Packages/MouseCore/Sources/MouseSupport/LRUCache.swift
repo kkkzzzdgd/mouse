@@ -48,7 +48,7 @@ public struct LRUCache<Key: Hashable, Value> {
     }
 
     public var isEmpty: Bool {
-        count == 0
+        slotByKey.isEmpty
     }
 
     /// Reading refreshes recency; a miss leaves the cache untouched.
@@ -209,7 +209,7 @@ public struct LRUCache<Key: Hashable, Value> {
         totalCost -= entry.cost
         count -= 1
         freeSlots.append(slot)
-        if count == 0 {
+        if isEmpty {
             // Fully drained: drop the backing arrays so a cache that shrank to nothing does not
             // keep its high-water capacity (or the last values) forever.
             removeAll()

@@ -59,7 +59,7 @@ private struct Parser {
         static let dot: UInt8 = UInt8(ascii: ".")
         static let zero: UInt8 = UInt8(ascii: "0")
         static let nine: UInt8 = UInt8(ascii: "9")
-        static let u: UInt8 = UInt8(ascii: "u")
+        static let uEscape: UInt8 = UInt8(ascii: "u")
     }
 
     private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
@@ -318,11 +318,11 @@ private struct Parser {
         case UInt8(ascii: "n"): buffer.append(Ascii.lineFeed)
         case UInt8(ascii: "r"): buffer.append(Ascii.carriageReturn)
         case UInt8(ascii: "t"): buffer.append(Ascii.tab)
-        case Ascii.u:
+        case Ascii.uEscape:
             guard let unit = parseHex4() else { throw .invalidStringEscape(offset: escapeStart) }
             var scalar = Unicode.Scalar(unit) ?? Self.replacement
             // A high surrogate must be followed by `\uDC00…\uDFFF`; otherwise it is replaced.
-            if (0xD800...0xDBFF).contains(unit), current == Ascii.backslash, peek() == Ascii.u {
+            if (0xD800...0xDBFF).contains(unit), current == Ascii.backslash, peek() == Ascii.uEscape {
                 let afterHigh = index
                 index += 2
                 if let low = parseHex4(), (0xDC00...0xDFFF).contains(low) {

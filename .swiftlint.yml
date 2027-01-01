@@ -8,7 +8,14 @@ excluded:
   - "**/.build"
   - build
   - DerivedData
-disabled_rules: []
+disabled_rules:
+  # swift-format decides where collection trailing commas and wrapped-line braces go; these two
+  # rules contradict it (`.swift-format` turns on multiline trailing commas).
+  - trailing_comma
+  - opening_brace
+  # `String(decoding:as:)` is the deliberate lossy UTF-8 decode in the Foundation-free core; the
+  # suggested failable initializer would drop malformed input instead of replacing it.
+  - optional_data_string_conversion
 opt_in_rules:
   - closure_spacing
   - contains_over_first_not_nil
@@ -26,12 +33,32 @@ analyzer_rules: []
 line_length:
   warning: 120
   error: 200
+  # swift-format leaves text it cannot break (comments, URLs, long string literals) over the
+  # limit; the matching ignores keep SwiftLint from flagging what the formatter accepts.
+  ignores_comments: true
+  ignores_urls: true
+  ignores_interpolated_strings: true
+  ignores_multiline_strings: true
+identifier_name:
+  # Single letters and crypto shorthand in the AES, Base64 and calendar algorithms.
+  excluded:
+    - a
+    - b
+    - p
+    - q
+    - u
+    - x
+    - iv
+    - a0
+    - a1
+    - a2
+    - a3
 file_length:
   warning: 500
   error: 1000
 type_body_length:
   warning: 400
-reporter: "github-actions-logging"
+reporter: "xcode"
 custom_rules:
   core_is_platform_agnostic:
     name: "MouseCore is platform-agnostic"

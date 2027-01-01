@@ -22,11 +22,11 @@ struct CMSClientTests {
     func endpoints() {
         #expect(CMSClient.endpoint(for: Fixtures.site()) == Fixtures.api)
         #expect(CMSClient.extendParameter(for: Fixtures.site()) == nil)
-        let t4 = Fixtures.site(
+        let extended = Fixtures.site(
             "t4", type: .extendedCMS, api: "https://t4.example.test/api", ext: "https://cfg.example.test/drpy.json")
         #expect(
-            CMSClient.endpoint(for: t4) == "https://t4.example.test/api"
-                && CMSClient.extendParameter(for: t4) == "https://cfg.example.test/drpy.json")
+            CMSClient.endpoint(for: extended) == "https://t4.example.test/api"
+                && CMSClient.extendParameter(for: extended) == "https://cfg.example.test/drpy.json")
         let cspDirect = Fixtures.site(
             "d", type: .spider, api: "csp_AppYsV2", ext: "https://app.example.test/api.php/provide/vod/")
         #expect(
@@ -77,12 +77,14 @@ struct CMSClientTests {
         #expect(await count(xml) == 2, "plain, then ac=videolist")
         #expect(await query(xml, 1) == ["ac": "videolist", "pg": "1"])
 
-        let t4 = RecordingTransport { _ in CMSResponse(url: "", body: #"{"code":1,"list":[{"id":"1","name":"a"}]}"#) }
-        _ = try await CMSClient(transport: t4).home(
+        let extended = RecordingTransport { _ in
+            CMSResponse(url: "", body: #"{"code":1,"list":[{"id":"1","name":"a"}]}"#)
+        }
+        _ = try await CMSClient(transport: extended).home(
             Fixtures.site(
                 "t4", type: .extendedCMS, api: "https://t4.example.test/api", ext: "https://cfg.example.test/x.json"))
-        #expect(await count(t4) == 1)
-        #expect(await query(t4, 0) == ["filter": "1", "extend": "https://cfg.example.test/x.json"])
+        #expect(await count(extended) == 1)
+        #expect(await query(extended, 0) == ["filter": "1", "extend": "https://cfg.example.test/x.json"])
     }
 
     @Test("Category: filters, page clamp and the fallback chain")
@@ -112,12 +114,12 @@ struct CMSClientTests {
         #expect(xmlResult.list.count == 2)
         #expect(await query(xml, 0) == ["ac": "videolist", "t": "1", "pg": "2"], "XML sites ignore filters")
 
-        let t4 = RecordingTransport { _ in CMSResponse(url: "", body: Fixtures.category) }
-        let result = try await CMSClient(transport: t4).category(
+        let extended = RecordingTransport { _ in CMSResponse(url: "", body: Fixtures.category) }
+        let result = try await CMSClient(transport: extended).category(
             Fixtures.site("t4", type: .extendedCMS, api: "https://t4.example.test/api", ext: "cfg"), id: "2", page: 1,
             filters: ["year": "2024"])
         #expect(result.list.count == 2)
-        let query = await query(t4, 0)
+        let query = await query(extended, 0)
         #expect(
             query["ext"] == Base64.encode(Array(#"{"year":"2024"}"#.utf8)) && query["extend"] == "cfg"
                 && query["filter"] == "true")
@@ -125,10 +127,10 @@ struct CMSClientTests {
 
     @Test("Detail: found, retried with id, or reported missing")
     func detail() async throws {
-        let ok = RecordingTransport { _ in CMSResponse(url: "", body: Fixtures.detail) }
-        let found = try await CMSClient(transport: ok).detail(Fixtures.site(), id: "23145")
+        let working = RecordingTransport { _ in CMSResponse(url: "", body: Fixtures.detail) }
+        let found = try await CMSClient(transport: working).detail(Fixtures.site(), id: "23145")
         #expect(found.sources.count == 2 && found.item.siteKey == SiteKey("s"))
-        #expect(await query(ok, 0) == ["ac": "detail", "ids": "23145"])
+        #expect(await query(working, 0) == ["ac": "detail", "ids": "23145"])
 
         let retry = RecordingTransport(script: ["ids": #"{"code":1,"list":[]}"#, "detail": Fixtures.detail])
         let second = try await CMSClient(transport: retry).detail(Fixtures.site(), id: "23145")
@@ -146,12 +148,12 @@ struct CMSClientTests {
         await #expect(throws: CMSError.notFound("4040")) {
             _ = try await CMSClient(transport: missing).detail(Fixtures.site(), id: "4040")
         }
-        let t4 = RecordingTransport { _ in CMSResponse(url: "", body: "{}") }
+        let extended = RecordingTransport { _ in CMSResponse(url: "", body: "{}") }
         await #expect(throws: CMSError.notFound("1")) {
-            _ = try await CMSClient(transport: t4).detail(
+            _ = try await CMSClient(transport: extended).detail(
                 Fixtures.site("t4", type: .extendedCMS, api: "https://t/api"), id: "1")
         }
-        #expect(await count(t4) == 1, "type 4 does not retry")
+        #expect(await count(extended) == 1, "type 4 does not retry")
     }
 
     @Test("Search: fallbacks, poster fill-in and blank keywords")
