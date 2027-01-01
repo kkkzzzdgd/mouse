@@ -51,11 +51,15 @@ replace_once(
     "#define MACOS_AARCH64_ONLY(x) MACOS_ONLY(AARCH64_ONLY(x))\n#if defined(__APPLE__) && defined(AARCH64)\n#define MACOS_AARCH64 1",
     "#define MACOS_AARCH64_ONLY(x) NOT_ZERO(MACOS_ONLY(AARCH64_ONLY(x)))\n#if defined(__APPLE__) && defined(AARCH64) && !defined(ZERO)\n#define MACOS_AARCH64 1",
 )
-replace_once(
-    "src/hotspot/share/runtime/thread.inline.hpp",
-    "#if defined(__APPLE__) && defined(AARCH64)",
-    "#ifdef MACOS_AARCH64",
-)
+# thread.inline.hpp has MULTIPLE `#if defined(__APPLE__) && defined(AARCH64)` blocks
+# (init_wx / enable_wx / WXArmedForWrite etc.). They must ALL switch to MACOS_AARCH64
+# (which macros.hpp disables for ZERO), otherwise inline definitions compile while the
+# class declarations in thread.hpp are guarded out.
+inline_path = root / "src/hotspot/share/runtime/thread.inline.hpp"
+inline_text = inline_path.read_text()
+guard = "#if defined(__APPLE__) && defined(AARCH64)"
+if guard in inline_text:
+    inline_path.write_text(inline_text.replace(guard, "#ifdef MACOS_AARCH64"))
 os_bsd = root / "src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp"
 replace_once(
     "src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp",
