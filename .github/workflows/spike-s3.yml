@@ -137,6 +137,7 @@ jobs:
           head -n 60 /tmp/s3-range-server.log
 
       - name: KSPlayer integration check (SwiftPM)
+        if: always()
         shell: bash
         run: |
           TMP="${RUNNER_TEMP}/ksplayer-check"
