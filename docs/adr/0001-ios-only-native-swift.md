@@ -1,6 +1,6 @@
 # 0001. iOS only, native Swift and SwiftUI
 
-- Status: accepted
+- Status: accepted (minimum OS amended by [0004](0004-minimum-ios-16.md))
 - Date: 2027-01-01
 
 ## Context

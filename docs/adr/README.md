@@ -32,3 +32,4 @@ The options that were rejected and why.
 | 0001 | [iOS only, native Swift and SwiftUI](0001-ios-only-native-swift.md) | accepted |
 | 0002 | [CI-first builds without a Mac](0002-ci-first-builds-without-a-mac.md) | accepted |
 | 0003 | [Generated Xcode project, strict Swift 6 toolchain](0003-generated-project-and-strict-toolchain.md) | accepted |
+| 0004 | [Minimum iOS 16 instead of 17](0004-minimum-ios-16.md) | accepted |

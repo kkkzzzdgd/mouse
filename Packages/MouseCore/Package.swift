@@ -13,7 +13,7 @@ let coreSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "MouseCore",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v16), .macOS(.v14)],
     products: [
         .library(name: "MouseModels", targets: ["MouseModels"]),
         .library(name: "MouseConfig", targets: ["MouseConfig"]),

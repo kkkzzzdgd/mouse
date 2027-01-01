@@ -3,12 +3,12 @@ import SwiftUI
 
 @main
 struct MouseApp: App {
-    @State private var model = AppModel(buildInfo: AppBuildInfo.current(isDebug: isDebugBuild))
+    @StateObject private var model = AppModel(buildInfo: AppBuildInfo.current(isDebug: isDebugBuild))
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(model)
+                .environmentObject(model)
         }
     }
 }

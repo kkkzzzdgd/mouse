@@ -4,7 +4,7 @@ name: Mouse
 options:
   bundleIdPrefix: dev.mouse
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "16.0"
   createIntermediateGroups: true
   minimumXcodeGenVersion: "2.40.0"
   defaultConfig: Debug
@@ -29,7 +29,7 @@ targets:
   Mouse:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "16.0"
     sources:
       - path: Mouse
     dependencies:
@@ -78,7 +78,7 @@ targets:
   MouseUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "16.0"
     sources:
       - path: MouseUITests
     dependencies:

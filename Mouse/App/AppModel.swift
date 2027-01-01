@@ -1,12 +1,13 @@
+import Combine
 import MouseSupport
-import Observation
 
 /// Root object graph of the app.
 ///
 /// Everything the UI reads is exposed here as state; views never reach into services directly.
-@Observable
+/// `ObservableObject` rather than `@Observable`: the Observation framework needs iOS 17, and the
+/// reference device runs iOS 16 (see ADR 0004).
 @MainActor
-final class AppModel {
+final class AppModel: ObservableObject {
     let buildInfo: AppBuildInfo
 
     init(buildInfo: AppBuildInfo) {
