@@ -27,8 +27,8 @@ public enum JvmRuntime {
             }
         }
         guard code == 0 else {
-            let message = String(cString: buffer)
-            throw JvmError.startFailed(message)
+            let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+            throw JvmError.startFailed(String(decoding: bytes, as: UTF8.self))
         }
     }
 
@@ -50,7 +50,8 @@ public enum JvmRuntime {
             throw JvmError.callFailed("\(className).\(method)")
         }
         defer { mouse_jvm_free(pointer) }
-        return String(cString: pointer)
+        let count = strlen(pointer)
+        return String(decoding: UnsafeBufferPointer(start: pointer, count: count), as: UTF8.self)
     }
 
     public static func callLong(_ className: String, _ method: String) -> Int64 {
