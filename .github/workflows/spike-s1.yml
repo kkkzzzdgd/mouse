@@ -102,15 +102,8 @@ jobs:
           cp "$DEVICE_ROOT/jdk/include/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/
           mkdir -p Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios
           cp "$DEVICE_ROOT/jdk/include/ios/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios/ 2>/dev/null || true
-          # Rebuild libOpenJDK.a from the original static sub-archives WITHOUT libjli.a (the java launcher,
-          # which we never use because we start the VM via JNI_CreateJavaVM from libjvm.a). Using libtool
-          # directly on .a inputs avoids extracting .o members and overwriting same-named objects.
-          LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
-          # Replace the staged libOpenJDK.a with a *filelist*-built archive (preserves all duplicate-named
-          # object members inside separate archives, unlike libtool merging plain .o basenames), or
-          # simpler: pass every original sub-archive via a response file and link with libtool -filelist.
-          SUB_LIBS=$(find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' | LC_ALL=C sort)
-          find "$GITHUB_WORKSPACE/build/openjdk-work/mobile/build/iossim-aarch64-zero-release" -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
+          # Link JVM via force_load on original static sub-archives (excluding libjli/libjsig).
+          find "$DEVICE_ROOT" -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
           # support/libffi.a is not in the incremental cache; re-fetch the pinned libffi zip (2s).
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/libffi.zip" \
             "https://github.com/openjdk-mobile/ios-tools/releases/download/libffi-build/libffi-ios-sim.zip"
