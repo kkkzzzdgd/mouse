@@ -12,4 +12,9 @@ Mouse 是独立项目，与下列项目无隶属关系。它们的行为规格�
 - OpenJDK Mobile（openjdk/mobile）— GPLv2 with Classpath Exception — 内嵌 JVM，用于运行 JAR 爬虫。
 - libmpv / FFmpeg（经 MPVKit 或等价分发）— GPL / LGPL — 兼容性播放内核。
 
+已引入的第三方组件：
+
+- GRDB.swift 7.x（groue/GRDB.swift）— MIT — `MousePersistence` 的 SQLite 访问层。
+- crypto-js 4.2.0（brix/crypto-js）— MIT — `MouseSpiderJS` 测试夹具中用于验证 JS 宿主能加载并运行真实加密脚本（经修狗TV 的 `xptv-runtime.js` 资源转引）。
+
 SwiftPM 依赖的许可证由各自的仓库与 `Package.resolved` 追溯；引入首个二进制依赖时，本文件会改为由工具生成的第三方许可清单。

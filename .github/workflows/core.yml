@@ -3,7 +3,8 @@ name: Core
 # MouseCore must build and pass its tests on every platform it touches: Windows and Linux for the
 # local development loop, macOS as the stand-in for iOS. MouseNetworking builds everywhere too
 # (corelibs-foundation has URLSession); MousePersistence depends on GRDB, whose Linux support is
-# community-maintained, so it runs on macOS only. Formatting and linting run once.
+# community-maintained, so it runs on macOS only; MouseSpiderJS needs JavaScriptCore, which is
+# Apple-only, so it runs on macOS as well. Formatting and linting run once.
 #
 # Swift 6.4.4 is not carried by swift-actions/setup-swift@v2 (its built-in list stops at 6.2 and
 # never included Windows), so Linux installs the official tarball and Windows uses the community
@@ -52,6 +53,9 @@ jobs:
             name: macOS
             os: macos-latest
           - package: MousePersistence
+            name: macOS
+            os: macos-latest
+          - package: MouseSpiderJS
             name: macOS
             os: macos-latest
     steps:
