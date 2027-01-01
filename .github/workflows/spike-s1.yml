@@ -100,8 +100,9 @@ jobs:
           # Stage JNI headers for CMouseJVM (jni.h, jni_md.h, jawt.h, etc.) without binaryTarget linking.
           DEVICE_ROOT="$GITHUB_WORKSPACE/build/openjdk-work/mobile/build/iossim-aarch64-zero-release"
           cp "$DEVICE_ROOT/jdk/include/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/
-          mkdir -p Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios
-          cp "$DEVICE_ROOT/jdk/include/ios/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios/ 2>/dev/null || true
+          # jni_md.h and jawt_md.h live in include/ios/ for iOS targets; copy them flat beside jni.h.
+          cp "$DEVICE_ROOT/jdk/include/ios/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/
+          ls -la Packages/MouseSpiderJVM/Sources/CMouseJVM/include/
           # Link JVM via force_load on original static sub-archives (excluding libjli/libjsig).
           find "$DEVICE_ROOT" -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
           # support/libffi.a is not in the incremental cache; re-fetch the pinned libffi zip (2s).
