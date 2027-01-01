@@ -16,11 +16,17 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "MouseModels", targets: ["MouseModels"]),
+        .library(name: "MouseConfig", targets: ["MouseConfig"]),
+        .library(name: "MouseCms", targets: ["MouseCms"]),
         .library(name: "MouseSupport", targets: ["MouseSupport"]),
     ],
     targets: [
         .target(name: "MouseModels", swiftSettings: coreSettings),
         .testTarget(name: "MouseModelsTests", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .target(name: "MouseConfig", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseConfigTests", dependencies: ["MouseConfig"], swiftSettings: coreSettings),
+        .target(name: "MouseCms", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseCmsTests", dependencies: ["MouseCms", "MouseConfig"], swiftSettings: coreSettings),
         .target(name: "MouseSupport", dependencies: ["MouseModels"], swiftSettings: coreSettings),
         .testTarget(name: "MouseSupportTests", dependencies: ["MouseSupport"], swiftSettings: coreSettings),
     ]
