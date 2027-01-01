@@ -43,24 +43,25 @@ jobs:
           ffmpeg -version | head -n 1
 
       - name: Generate test media
+        timeout-minutes: 4
         shell: bash
         run: |
           set -euo pipefail
           MEDIA="${RUNNER_TEMP}/s3-media"
           mkdir -p "$MEDIA/hls"
-          ffmpeg -y -hide_banner -loglevel error \
+          ffmpeg -y -hide_banner -loglevel error -threads 2 \
             -f lavfi -i "testsrc2=size=640x360:rate=30" \
-            -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+            -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -threads 2 \
             -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename "$MEDIA/hls/seg%d.ts" \
             "$MEDIA/hls/index.m3u8"
-          ffmpeg -y -hide_banner -loglevel error \
+          ffmpeg -y -hide_banner -loglevel error -threads 2 \
             -f lavfi -i "testsrc2=size=1280x720:rate=30" \
-            -t 6 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 \
+            -t 6 -c:v libx265 -preset ultrafast -x265-params pools=1 -pix_fmt yuv420p10le -threads 2 -tag:v hvc1 \
             -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
             "$MEDIA/hdr.hevc.mp4"
-          ffmpeg -y -hide_banner -loglevel error \
+          ffmpeg -y -hide_banner -loglevel error -threads 2 \
             -f lavfi -i "testsrc2=size=640x360:rate=30" -t 5 \
-            -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -threads 2 \
             "$MEDIA/direct.mp4"
           cat > "$MEDIA/sub1.ass" <<'EOF'
           [Script Info]
@@ -75,17 +76,17 @@ jobs:
           Dialogue: 0,0:00:00.00,0:00:06.00,Default,,0,0,0,,Mouse S3 ASS subtitle OK
           EOF
           printf '1\n00:00:00,000 --> 00:00:06,000\nSecond subtitle track\n' > "$MEDIA/sub2.srt"
-          ffmpeg -y -hide_banner -loglevel error \
+          ffmpeg -y -hide_banner -loglevel error -threads 2 \
             -f lavfi -i "testsrc2=size=1280x720:rate=30" -t 6 \
             -f lavfi -i "sine=frequency=440:duration=6" \
             -i "$MEDIA/sub1.ass" -i "$MEDIA/sub2.srt" \
             -map 0:v -map 1:a -map 2:s -map 3:s \
-            -c:v libx264 -preset ultrafast -c:a aac -c:s ass \
+            -c:v libx264 -preset ultrafast -threads 2 -c:a aac -c:s ass \
             -metadata:s:s:0 language=chi -metadata:s:s:1 language=eng \
             "$MEDIA/subs.mkv"
-          ffmpeg -y -hide_banner -loglevel error \
+          ffmpeg -y -hide_banner -loglevel error -threads 2 \
             -f lavfi -i "testsrc2=size=1920x1080:rate=60" \
-            -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -r 60 \
+            -t 8 -c:v libx264 -preset ultrafast -threads 2 -pix_fmt yuv420p -r 60 \
             "$MEDIA/1080p60.mp4"
           ls -la "$MEDIA" "$MEDIA/hls"
           echo "MEDIA_DIR=$MEDIA" >> "$GITHUB_ENV"
@@ -95,7 +96,7 @@ jobs:
           chmod +x scripts/ci/range_server.py
           nohup python3 scripts/ci/range_server.py "$MEDIA_DIR" 18923 > /tmp/s3-range-server.log 2>&1 &
           sleep 1
-          curl -fsI -H "Range: bytes=0-99" http://127.0.0.1:18923/direct.mp4 | head -n 5
+          curl -fs -r 0-99 http://127.0.0.1:18923/direct.mp4 | wc -c
 
       - name: Run playback tests on iOS Simulator
         shell: bash
