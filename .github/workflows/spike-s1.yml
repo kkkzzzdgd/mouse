@@ -97,9 +97,11 @@ jobs:
           rm -f "$JAR_DIR/SpiderProbe.jar"
           jar --create --file "$JAR_DIR/SpiderProbe.jar" -C /tmp/probe-classes SpiderProbe.class
           ls -la "$JAR_DIR/SpiderProbe.jar"
-          rm -rf Packages/MouseSpiderJVM/Vendor
-          mkdir -p Packages/MouseSpiderJVM/Vendor
-          cp -R build/openjdk/OpenJDK.xcframework Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework
+          # Stage JNI headers for CMouseJVM (jni.h, jni_md.h, jawt.h, etc.) without binaryTarget linking.
+          DEVICE_ROOT="$GITHUB_WORKSPACE/build/openjdk-work/mobile/build/iossim-aarch64-zero-release"
+          cp "$DEVICE_ROOT/jdk/include/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/
+          mkdir -p Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios
+          cp "$DEVICE_ROOT/jdk/include/ios/"*.h Packages/MouseSpiderJVM/Sources/CMouseJVM/include/ios/ 2>/dev/null || true
           # Rebuild libOpenJDK.a from the original static sub-archives WITHOUT libjli.a (the java launcher,
           # which we never use because we start the VM via JNI_CreateJavaVM from libjvm.a). Using libtool
           # directly on .a inputs avoids extracting .o members and overwriting same-named objects.
