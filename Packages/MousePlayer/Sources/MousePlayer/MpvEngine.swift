@@ -102,7 +102,7 @@ public final class MpvEngine: PlaybackEngine {
     }
 
     public func seek(to seconds: TimeInterval) async {
-        guard let handle else { return }
+        guard handle != nil else { return }
         _ = runCommand(["seek", "\(seconds)", "absolute", "exact"])
         emit()
     }
@@ -160,9 +160,16 @@ public final class MpvEngine: PlaybackEngine {
 
     private func runCommand(_ arguments: [String]) -> Int32 {
         guard let handle else { return -1 }
-        var pointers: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
+        let allocated: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
+        var pointers: [UnsafePointer<CChar>?] = allocated.map { item in
+            item.map { UnsafePointer<CChar>($0) }
+        }
         pointers.append(nil)
-        defer { for pointer in pointers { free(pointer) } }
+        defer {
+            for item in allocated where item != nil {
+                free(item)
+            }
+        }
         return pointers.withUnsafeMutableBufferPointer { buffer in
             mpv_command(handle, buffer.baseAddress)
         }
