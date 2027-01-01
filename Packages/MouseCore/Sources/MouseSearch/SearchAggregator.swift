@@ -127,9 +127,6 @@ public struct SearchAggregator: Sendable {
         let targets = sites.filter(Self.supportsSearch)
         let cmsLimit = cmsConcurrency
         let spiderLimit = spiderConcurrency
-        let cmsBudget = siteTimeout
-        let spiderBudget = spiderTimeout
-        let performer = performer
 
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -140,8 +137,8 @@ public struct SearchAggregator: Sendable {
                 let cmsSites = targets.filter { !Self.isSpiderSite($0) }
                 let spiderSites = targets.filter(Self.isSpiderSite)
 
-                // Bounded concurrent workers pull from a shared atomic work queue. Each worker
-                // processes sites in order, so concurrency and "never start after cancel" both hold.
+                // Bounded concurrent workers pull from a shared work queue so both concurrency
+                // limits and "never start after cancel" hold.
                 let results = BatchCollector(total: targets.count, continuation: continuation)
                 let queue = WorkQueue(
                     cms: cmsSites, spiders: spiderSites, token: token, collector: results)
@@ -151,29 +148,7 @@ public struct SearchAggregator: Sendable {
                         let kind: WorkerKind = slot < cmsLimit ? .cms : .spider
                         group.addTask {
                             await queue.runWorker(kind) { site in
-                                let budget = Self.isSpiderSite(site) ? spiderBudget : cmsBudget
-                                let child = token.makeChild()
-                                do {
-                                    let items = try await Self.withTimeout(seconds: budget, token: child) {
-                                        try await performer.search(site: site, keyword: query, page: 1, token: child)
-                                    }
-                                    guard !token.isCancelled else { return nil }
-                                    var tagged = items
-                                    for index in tagged.indices {
-                                        tagged[index].siteKey = site.key
-                                        if tagged[index].siteName == nil {
-                                            tagged[index].siteName = site.name
-                                        }
-                                        if tagged[index].tag?.isEmpty != false {
-                                            tagged[index].tag = site.name
-                                        }
-                                    }
-                                    return SiteOutcome(site: site, items: tagged, errorMessage: nil)
-                                } catch {
-                                    guard !token.isCancelled else { return nil }
-                                    return SiteOutcome(
-                                        site: site, items: [], errorMessage: String(describing: error))
-                                }
+                                await self.runSiteSearch(site: site, query: query, token: token)
                             }
                         }
                     }
@@ -186,6 +161,35 @@ public struct SearchAggregator: Sendable {
                 task.cancel()
             }
         }
+    }
+
+    private func runSiteSearch(site: Site, query: String, token: SearchCancelToken) async -> SiteOutcome? {
+        let budget = Self.isSpiderSite(site) ? spiderTimeout : siteTimeout
+        let child = token.makeChild()
+        do {
+            let items = try await Self.withTimeout(seconds: budget, token: child) {
+                try await self.performer.search(site: site, keyword: query, page: 1, token: child)
+            }
+            guard !token.isCancelled else { return nil }
+            return SiteOutcome(site: site, items: Self.tag(items, with: site), errorMessage: nil)
+        } catch {
+            guard !token.isCancelled else { return nil }
+            return SiteOutcome(site: site, items: [], errorMessage: String(describing: error))
+        }
+    }
+
+    private static func tag(_ items: [VodItem], with site: Site) -> [VodItem] {
+        var tagged = items
+        for index in tagged.indices {
+            tagged[index].siteKey = site.key
+            if tagged[index].siteName == nil {
+                tagged[index].siteName = site.name
+            }
+            if tagged[index].tag?.isEmpty != false {
+                tagged[index].tag = site.name
+            }
+        }
+        return tagged
     }
 
     /// Collects all incremental batches into a single relevance-ranked, deduplicated list.

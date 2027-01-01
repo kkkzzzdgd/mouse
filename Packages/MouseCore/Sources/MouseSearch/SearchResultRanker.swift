@@ -90,9 +90,9 @@ public struct SearchResultRanker: Sendable {
     }()
 
     private static func isLabelInner(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty else { return false }
-        let lower = t.lowercased()
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        let lower = trimmed.lowercased()
         if ["4k", "8k", "2160p", "1080p", "720p", "hdr10+", "hdr10", "hdr", "uhd", "超清", "高清", "蓝光", "臻彩", "杜比视界"]
             .contains(lower)
         {
