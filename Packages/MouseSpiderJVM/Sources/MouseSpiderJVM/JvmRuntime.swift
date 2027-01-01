@@ -38,8 +38,11 @@ public enum JvmRuntime {
         let result: UnsafeMutablePointer<CChar>? = className.withCString { cls in
             method.withCString { mth in
                 signature.withCString { sig in
-                    arg0.map { a in a.withCString { s in mouse_jvm_call_static_string(cls, mth, sig, s, nil) } }
-                        ?? mouse_jvm_call_static_string(cls, mth, sig, nil, arg1)
+                    withOptionalCString(arg0) { c0 in
+                        withOptionalCString(arg1) { c1 in
+                            mouse_jvm_call_static_string(cls, mth, sig, c0, c1)
+                        }
+                    }
                 }
             }
         }
@@ -52,5 +55,14 @@ public enum JvmRuntime {
 
     public static func callLong(_ className: String, _ method: String) -> Int64 {
         mouse_jvm_call_static_long(className, method)
+    }
+
+    private static func withOptionalCString<R>(
+        _ value: String?, _ body: (UnsafePointer<CChar>?) -> R
+    ) -> R {
+        if let value {
+            return value.withCString { body($0) }
+        }
+        return body(nil)
     }
 }

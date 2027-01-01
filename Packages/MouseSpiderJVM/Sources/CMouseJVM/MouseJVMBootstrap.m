@@ -127,7 +127,23 @@ char *mouse_jvm_call_static_string(const char *class_name, const char *method_na
         return NULL;
     }
 
-    int argCount = (signature[1] == ')') ? 0 : (signature[3] == ')' || signature[2] == ')' ? 1 : 2);
+    // Count Java String reference parameters from the JNI method descriptor (e.g. "(Ljava/lang/String;I)V").
+    int argCount = 0;
+    if (signature && signature[0] == '(') {
+        const char *p = signature + 1;
+        while (*p && *p != ')') {
+            if (*p == 'L') {
+                const char *semi = strchr(p, ';');
+                if (!semi) break;
+                p = semi + 1;
+            } else {
+                while (*p == '[') p++;
+                if (*p) p++;
+            }
+            argCount++;
+            if (argCount >= 2) break;
+        }
+    }
     jvalue values[2];
     memset(values, 0, sizeof(values));
     jstring s0 = arg0 ? (*env)->NewStringUTF(env, arg0) : NULL;
@@ -144,6 +160,8 @@ char *mouse_jvm_call_static_string(const char *class_name, const char *method_na
             (*env)->ReleaseStringUTFChars(env, result, utf);
         }
     } else if ((*env)->ExceptionCheck(env)) {
+        fprintf(stderr, "MouseJVM: Java exception in %s.%s\n", class_name, method_name);
+        (*env)->ExceptionDescribe(env);
         (*env)->ExceptionClear(env);
     }
     if (s0) (*env)->DeleteLocalRef(env, s0);
