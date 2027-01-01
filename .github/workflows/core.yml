@@ -58,6 +58,9 @@ jobs:
           - package: MouseSpiderJS
             name: macOS
             os: macos-latest
+          - package: MouseSniffer
+            name: macOS
+            os: macos-latest
     steps:
       - uses: actions/checkout@v7
 
