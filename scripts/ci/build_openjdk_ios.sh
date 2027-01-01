@@ -220,12 +220,17 @@ print("Runtime image size (MB):", sum(f.stat().st_size for f in image.rglob("*")
 PY
 
 # Package EVERY static native library produced for the target into one fat archive so symbols
-# referenced by java.base classes (e.g. libprefs, libjawt or libverify helpers) are not missed.
-mapfile -t device_libs < <(find "$DEVICE_ROOT" -path "*/static/lib*.a" -type f | sort)
-libraries=( "${device_libs[@]}" "$work/support/libffi.a" )
-echo "Packaging ${#libraries[@]} static libraries into libOpenJDK.a"
+# referenced by java.base classes are not missed. Compatible with macOS default bash 3.2 (no mapfile).
 rm -f "$out_dir/libOpenJDK.a"
-libtool -static -o "$out_dir/libOpenJDK.a" "${libraries[@]}"
+find "$DEVICE_ROOT" -path "*/static/lib*.a" -type f | LC_ALL=C sort > "$out_dir/static-libraries.txt"
+echo "$work/support/libffi.a" >> "$out_dir/static-libraries.txt"
+echo "Packaging $(wc -l < "$out_dir/static-libraries.txt") static libraries into libOpenJDK.a"
+python3 - "$out_dir/static-libraries.txt" "$out_dir/libOpenJDK.a" <<'PY'
+import pathlib, subprocess, sys
+paths = [line.strip() for line in pathlib.Path(sys.argv[1]).read_text().splitlines() if line.strip()]
+out = sys.argv[2]
+subprocess.run(["libtool", "-static", "-o", out, *paths], check=True)
+PY
 mkdir -p "$out_dir/include"
 cp "$DEVICE_ROOT"/jdk/include/*.h "$out_dir/include/"
 cp "$DEVICE_ROOT"/jdk/include/ios/*.h "$out_dir/include/"

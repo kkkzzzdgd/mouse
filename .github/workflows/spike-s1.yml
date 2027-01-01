@@ -52,6 +52,14 @@ jobs:
             build/openjdk/runtime
           key: openjdk-ios-sim-zero-c13417aa-v1-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
 
+      - name: Restore incremental build tree (for packaging-only fixes)
+        uses: actions/cache/restore@v6
+        with:
+          path: build/openjdk-work/mobile/build/iossim-aarch64-zero-release
+          key: s1-iossim-zero-incremental-v2
+          restore-keys: |
+            s1-iossim-zero-incremental-
+
       - name: Build OpenJDK Mobile Zero (first run only)
         if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 85
@@ -67,6 +75,14 @@ jobs:
             build/openjdk/OpenJDK.xcframework
             build/openjdk/runtime
           key: openjdk-ios-sim-zero-c13417aa-v1-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
+
+      - name: Save incremental build tree
+        if: always() && hashFiles('build/openjdk-work/mobile/build/iossim-aarch64-zero-release/spec.gmk') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: build/openjdk-work/mobile/build/iossim-aarch64-zero-release
+          key: s1-iossim-zero-incremental-${{ github.run_id }}
 
       - name: Compile SpiderProbe.jar and stage Vendor/OpenJDK.xcframework
         run: |
