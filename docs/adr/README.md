@@ -34,3 +34,6 @@ The options that were rejected and why.
 | 0003 | [Generated Xcode project, strict Swift 6 toolchain](0003-generated-project-and-strict-toolchain.md) | accepted |
 | 0004 | [Minimum iOS 16 instead of 17](0004-minimum-ios-16.md) | accepted |
 | 0007 | [Spike S4: JavaScriptCore hosts CatVod-style JS spiders](0007-spike-s4-javascriptcore.md) | accepted (go) |
+| 0008 | [Spike S2: WKWebView JS-hook sniffing](0008-spike-s2-wkwebview-sniffer.md) | accepted (conditional go) |
+| 0009 | [Spike S3: AVPlayer + libmpv dual kernels, KSPlayer rejected](0009-spike-s3-dual-player-kernels.md) | accepted (go) |
+| 0007 | [Spike S4: JavaScriptCore hosts CatVod-style JS spiders](0007-spike-s4-javascriptcore.md) | accepted (go) |
