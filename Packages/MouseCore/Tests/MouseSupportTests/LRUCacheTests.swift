@@ -21,8 +21,15 @@ struct SplitMix64: RandomNumberGenerator {
 
 /// Obvious, slow, obviously-correct LRU used as the oracle for ``LRUCache``.
 struct ReferenceLRU {
+    /// One stored value with its cost.
+    struct Entry {
+        var key: Int
+        var value: Int
+        var cost: Int
+    }
+
     /// Most recently used first.
-    private(set) var order: [(key: Int, value: Int, cost: Int)] = []
+    private(set) var order: [Entry] = []
     let countLimit: Int
     let costLimit: Int
 
@@ -38,7 +45,7 @@ struct ReferenceLRU {
     mutating func set(_ value: Int, forKey key: Int, cost: Int) -> Bool {
         order.removeAll { $0.key == key }
         guard cost <= costLimit, countLimit > 0 else { return false }
-        order.insert((key, value, cost), at: 0)
+        order.insert(Entry(key: key, value: value, cost: cost), at: 0)
         evict()
         return true
     }
@@ -185,10 +192,11 @@ struct LRUCacheTests {
                 let expectedContains = reference.order.contains { $0.key == key }
                 if cache.contains(key) != expectedContains, firstMismatch == nil { firstMismatch = step }
             }
-            let actual = cache.entries.map { ($0.key, $0.value, $0.cost) }
             let consistent =
-                zip(actual, reference.order).allSatisfy { $0 == $1 }
-                && actual.count == reference.order.count
+                zip(cache.entries, reference.order).allSatisfy {
+                    $0.key == $1.key && $0.value == $1.value && $0.cost == $1.cost
+                }
+                && cache.entries.count == reference.order.count
                 && cache.count == reference.order.count
                 && cache.totalCost == reference.totalCost
                 && cache.isEmpty == reference.order.isEmpty

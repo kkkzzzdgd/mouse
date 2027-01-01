@@ -40,8 +40,10 @@ line_length:
   ignores_interpolated_strings: true
   ignores_multiline_strings: true
 identifier_name:
-  # Single letters and crypto shorthand in the AES, Base64 and calendar algorithms.
+  # `identifiers in the models follow the CMS field names; single letters and crypto shorthand
+  # come from the AES, Base64 and calendar algorithms.
   excluded:
+    - id
     - a
     - b
     - p
@@ -53,6 +55,11 @@ identifier_name:
     - a1
     - a2
     - a3
+cyclomatic_complexity:
+  # Parsers and serializers branch on every token kind; 15 keeps the 10-style default meaningful
+  # while not forcing a handler per case out of them.
+  warning: 15
+  error: 25
 file_length:
   warning: 500
   error: 1000

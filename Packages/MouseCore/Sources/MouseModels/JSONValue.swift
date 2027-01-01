@@ -173,36 +173,46 @@ extension JSONValue {
         case .bool(let flag): output += flag ? "true" : "false"
         case .int(let number): output += String(number)
         case .double(let number): output += Int(exactly: number).map(String.init) ?? String(number)
-        case .string(let text):
-            output += "\""
-            for scalar in text.unicodeScalars {
-                switch scalar {
-                case "\"": output += "\\\""
-                case "\\": output += "\\\\"
-                case "\n": output += "\\n"
-                case "\r": output += "\\r"
-                case "\t": output += "\\t"
-                default: output.unicodeScalars.append(scalar)
-                }
-            }
-            output += "\""
-        case .array(let items):
-            output += "["
-            for (index, item) in items.enumerated() {
-                if index > 0 { output += "," }
-                item.write(into: &output)
-            }
-            output += "]"
-        case .object(let members):
-            output += "{"
-            for (index, key) in members.keys.sorted().enumerated() {
-                if index > 0 { output += "," }
-                JSONValue.string(key).write(into: &output)
-                output += ":"
-                (members[key] ?? .null).write(into: &output)
-            }
-            output += "}"
+        case .string(let text): write(text, into: &output)
+        case .array(let items): write(items, into: &output)
+        case .object(let members): write(members, into: &output)
         }
+    }
+
+    /// Writes a string literal, escaping the characters JSON requires.
+    private func write(_ text: String, into output: inout String) {
+        output += "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": output += "\\\""
+            case "\\": output += "\\\\"
+            case "\n": output += "\\n"
+            case "\r": output += "\\r"
+            case "\t": output += "\\t"
+            default: output.unicodeScalars.append(scalar)
+            }
+        }
+        output += "\""
+    }
+
+    private func write(_ items: [JSONValue], into output: inout String) {
+        output += "["
+        for (index, item) in items.enumerated() {
+            if index > 0 { output += "," }
+            item.write(into: &output)
+        }
+        output += "]"
+    }
+
+    private func write(_ members: [String: JSONValue], into output: inout String) {
+        output += "{"
+        for (index, key) in members.keys.sorted().enumerated() {
+            if index > 0 { output += "," }
+            JSONValue.string(key).write(into: &output)
+            output += ":"
+            (members[key] ?? .null).write(into: &output)
+        }
+        output += "}"
     }
 }
 

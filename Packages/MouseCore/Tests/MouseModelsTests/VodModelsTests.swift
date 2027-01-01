@@ -54,7 +54,9 @@ struct VodModelsTests {
 
         let spider = VodItem(
             json: try LenientJSON.parse(
-                #"{"id":"v_7","name":"甲","pic":"","note":"更新至3集","score":"0.0","douban_id":"0123","action":" login ","cate":{"id":"1"}}"#
+                #"""
+                {"id":"v_7","name":"甲","pic":"","note":"更新至3集","score":"0.0","douban_id":"0123","action":" login ","cate":{"id":"1"}}
+                """#
             ))
         #expect(spider.id == "v_7" && spider.remarks == "更新至3集" && spider.score == nil && spider.doubanID == nil)
         #expect(spider.action == "login" && spider.isFolder)
