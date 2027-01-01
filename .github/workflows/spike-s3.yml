@@ -1,0 +1,145 @@
+name: Spike S3 (Player)
+
+# Player kernel comparison for spike S3, run on an iOS Simulator:
+# - MPVKit/libmpv vs AVPlayer via PlaybackEngine, loopback proxy header injection (m3u8 + segments),
+# - real test media generated with ffmpeg: H.264 HLS, HEVC Main10 HDR, MKV+ASS, 1080p60,
+# - KSPlayer integration attempt recorded verbatim (even if it fails to compile).
+# Manual only (`workflow_dispatch`).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["spike/s3-player"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-s3
+  cancel-in-progress: true
+
+jobs:
+  player:
+    name: Playback on iOS Simulator
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install ffmpeg (for test media)
+        run: |
+          if ! command -v ffmpeg > /dev/null; then
+            brew install ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
+      - name: Generate test media
+        shell: bash
+        run: |
+          set -euo pipefail
+          MEDIA="${RUNNER_TEMP}/s3-media"
+          mkdir -p "$MEDIA/hls"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=640x360:rate=30" \
+            -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+            -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename "$MEDIA/hls/seg%d.ts" \
+            "$MEDIA/hls/index.m3u8"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=1280x720:rate=30" \
+            -t 6 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 \
+            -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+            "$MEDIA/hdr.hevc.mp4"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=640x360:rate=30" -t 5 \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+            "$MEDIA/direct.mp4"
+          cat > "$MEDIA/sub1.ass" <<'EOF'
+          [Script Info]
+          ScriptType: v4.00+
+          PlayResX: 1280
+          PlayResY: 720
+          [V4+ Styles]
+          Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+          Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,40,1
+          [Events]
+          Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+          Dialogue: 0,0:00:00.00,0:00:06.00,Default,,0,0,0,,Mouse S3 ASS subtitle OK
+          EOF
+          printf '1\n00:00:00,000 --> 00:00:06,000\nSecond subtitle track\n' > "$MEDIA/sub2.srt"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=1280x720:rate=30" -t 6 \
+            -f lavfi -i "sine=frequency=440:duration=6" \
+            -i "$MEDIA/sub1.ass" -i "$MEDIA/sub2.srt" \
+            -map 0:v -map 1:a -map 2:s -map 3:s \
+            -c:v libx264 -preset ultrafast -c:a aac -c:s ass \
+            -metadata:s:s:0 language=chi -metadata:s:s:1 language=eng \
+            "$MEDIA/subs.mkv"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=size=1920x1080:rate=60" \
+            -t 8 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -r 60 \
+            "$MEDIA/1080p60.mp4"
+          ls -la "$MEDIA" "$MEDIA/hls"
+          echo "MEDIA_DIR=$MEDIA" >> "$GITHUB_ENV"
+
+      - name: Start local Range server for the simulator
+        run: |
+          chmod +x scripts/ci/range_server.py
+          nohup python3 scripts/ci/range_server.py "$MEDIA_DIR" 18923 > /tmp/s3-range-server.log 2>&1 &
+          sleep 1
+          curl -fsI -H "Range: bytes=0-99" http://127.0.0.1:18923/direct.mp4 | head -n 5
+
+      - name: Run playback tests on iOS Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd Packages/MousePlayer
+          UDID="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(e["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for e in v if e["name"].startswith("iPhone")))')"
+          echo "Simulator UDID: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          set +e
+          xcodebuild test \
+            -scheme MousePlayer-Package \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/s3-xcodebuild.log" | grep -E "SPIKE-S3|Test Case|passed|failed|error:|Testing failed" | tail -n 80
+          XCODE_EXIT="${PIPESTATUS[0]}"
+          set -e
+          echo "XCODE_TEST_EXIT=$XCODE_EXIT"
+          echo "=== Range server requests ==="
+          head -n 60 /tmp/s3-range-server.log
+
+      - name: KSPlayer integration check (SwiftPM)
+        shell: bash
+        run: |
+          TMP="${RUNNER_TEMP}/ksplayer-check"
+          mkdir -p "$TMP"
+          cd "$TMP"
+          git clone --depth 1 https://github.com/kingslay/KSPlayer.git src 2>&1 | tail -n 3
+          du -sh src src/Sources/KSPlayer.xcframework
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:6.2
+          import PackageDescription
+          let package = Package(
+              name: "KSPlayerCheck",
+              platforms: [.iOS(.v16), .macOS(.v14)],
+              dependencies: [.package(path: "src")],
+              targets: [.executableTarget(name: "Check", dependencies: [.product(name: "KSPlayer", package: "src")], path: "Sources")]
+          )
+          EOF
+          mkdir -p Sources
+          printf 'import KSPlayer\nprint("KSPlayer imported OK")\n' > Sources/main.swift
+          swift build 2>&1 | tail -n 40
+          echo "KSPLAYER_BUILD_EXIT=${PIPESTATUS[0]}"
+          exit 0
