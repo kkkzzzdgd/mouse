@@ -110,7 +110,9 @@ jobs:
           SUB_LIBS=$(find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' | LC_ALL=C sort)
           find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
           echo "$PWD/build/openjdk-work/support/libffi.a" >> "$RUNNER_TEMP/static-libs.txt"
-          echo "OTHER_LDFLAGS=$(sed 's/^/-Wl,-force_load,/' "$RUNNER_TEMP/static-libs.txt" | tr '\n' ' ') -Wl,-export_dynamic" > "$GITHUB_ENV"
+          sed 's/^/-Wl,-force_load,/' "$RUNNER_TEMP/static-libs.txt" | tr '\n' ' ' > "$RUNNER_TEMP/ldflags.txt"
+          printf ' -Wl,-export_dynamic' >> "$RUNNER_TEMP/ldflags.txt"
+          wc -c "$RUNNER_TEMP/ldflags.txt"
 
       - name: Build for testing on iOS Simulator
         timeout-minutes: 20
@@ -152,7 +154,7 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
-            OTHER_LDFLAGS="-Wl,-all_load -Wl,-export_dynamic" \
+            OTHER_LDFLAGS="$(cat "$RUNNER_TEMP/ldflags.txt")" \
             > "$RUNNER_TEMP/s1-build.log" 2>&1
           BUILD_EXIT=$?
           set -e
