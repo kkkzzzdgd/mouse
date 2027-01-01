@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "MouseConfig", targets: ["MouseConfig"]),
         .library(name: "MouseCms", targets: ["MouseCms"]),
         .library(name: "MouseSupport", targets: ["MouseSupport"]),
+        .library(name: "MousePlaybackLogic", targets: ["MousePlaybackLogic"]),
     ],
     targets: [
         .target(name: "MouseModels", swiftSettings: coreSettings),
@@ -29,5 +30,9 @@ let package = Package(
         .testTarget(name: "MouseCmsTests", dependencies: ["MouseCms", "MouseConfig"], swiftSettings: coreSettings),
         .target(name: "MouseSupport", dependencies: ["MouseModels"], swiftSettings: coreSettings),
         .testTarget(name: "MouseSupportTests", dependencies: ["MouseSupport"], swiftSettings: coreSettings),
+        .target(name: "MousePlaybackLogic", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(
+            name: "MousePlaybackLogicTests", dependencies: ["MousePlaybackLogic"],
+            swiftSettings: coreSettings),
     ]
 )
