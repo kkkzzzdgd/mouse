@@ -1,0 +1,56 @@
+import CMouseJVM
+import Foundation
+
+/// Swift wrapper around the embedded OpenJDK Zero VM (`CMouseJVM`).
+///
+/// A JVM process can only be started once; `start(runtimeDirectory:classPath:)` is idempotent.
+public enum JvmRuntime {
+    public enum JvmError: Error, CustomStringConvertible {
+        case startFailed(String)
+        case callFailed(String)
+
+        public var description: String {
+            switch self {
+            case .startFailed(let reason): "JVM start failed: \(reason)"
+            case .callFailed(let method): "JVM call failed: \(method)"
+            }
+        }
+    }
+
+    public static func start(runtimeDirectory: URL, classPath: URL) throws {
+        let runtime = runtimeDirectory.path
+        let cp = classPath.path
+        var buffer = [CChar](repeating: 0, count: 512)
+        let code: Int32 = runtime.withCString { runtimeC in
+            cp.withCString { cpC in
+                mouse_jvm_start(runtimeC, cpC, &buffer, Int32(buffer.count))
+            }
+        }
+        guard code == 0 else {
+            let message = String(cString: buffer)
+            throw JvmError.startFailed(message)
+        }
+    }
+
+    public static func callString(
+        _ className: String, _ method: String, signature: String, arg0: String? = nil, arg1: String? = nil
+    ) throws -> String {
+        let result: UnsafeMutablePointer<CChar>? = className.withCString { cls in
+            method.withCString { mth in
+                signature.withCString { sig in
+                    arg0.map { a in a.withCString { s in mouse_jvm_call_static_string(cls, mth, sig, s, nil) } }
+                        ?? mouse_jvm_call_static_string(cls, mth, sig, nil, arg1)
+                }
+            }
+        }
+        guard let pointer = result else {
+            throw JvmError.callFailed("\(className).\(method)")
+        }
+        defer { mouse_jvm_free(pointer) }
+        return String(cString: pointer)
+    }
+
+    public static func callLong(_ className: String, _ method: String) -> Int64 {
+        mouse_jvm_call_static_long(className, method)
+    }
+}

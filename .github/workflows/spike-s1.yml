@@ -1,0 +1,107 @@
+name: Spike S1 (JVM)
+
+# End-to-end spike S1:
+#   1. Builds (or restores from cache) OpenJDK Mobile Zero for iOS Simulator as a static XCFramework
+#      plus a jlink'd runtime image.
+#   2. Compiles a CatVod-shaped Java probe JAR and runs it in the iOS Simulator via JNI_CreateJavaVM.
+#   3. Measures cold start, category latency, memory delta, loopback HTTP from Java and 200 calls.
+# Runs automatically on push to spike/s1-jvm, or via workflow_dispatch.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["spike/s1-jvm"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-s1
+  cancel-in-progress: false
+
+jobs:
+  jvm:
+    name: OpenJDK Zero on iOS Simulator
+    runs-on: macos-latest
+    timeout-minutes: 110
+    env:
+      RUNTIME_CACHE_KEY: openjdk-mobile-c13417aa-v2-iphonesimulator-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "27"
+
+      - name: Install build tools
+        run: brew install autoconf make
+
+      - name: Restore OpenJDK runtime cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/openjdk/OpenJDK.xcframework
+            build/openjdk/runtime
+          key: ${{ env.RUNTIME_CACHE_KEY }}
+
+      - name: Build OpenJDK Mobile Zero (first run only)
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 85
+        run: |
+          chmod +x scripts/ci/build_openjdk_ios.sh
+          bash scripts/ci/build_openjdk_ios.sh iphonesimulator build/openjdk
+
+      - name: Compile SpiderProbe.jar and stage Vendor/OpenJDK.xcframework
+        run: |
+          set -euo pipefail
+          JAR_DIR="Packages/MouseSpiderJVM/Tests/MouseSpiderJVMTests/Fixtures"
+          javac -encoding UTF-8 -d /tmp/probe-classes "$JAR_DIR/SpiderProbe.java"
+          jar --create --file "$JAR_DIR/SpiderProbe.jar" -C /tmp/probe-classes SpiderProbe.class
+          ls -la "$JAR_DIR/SpiderProbe.jar"
+          rm -rf Packages/MouseSpiderJVM/Vendor
+          mkdir -p Packages/MouseSpiderJVM/Vendor
+          cp -R build/openjdk/OpenJDK.xcframework Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework
+
+      - name: Build for testing on iOS Simulator
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd Packages/MouseSpiderJVM
+          UDID="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(e["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for e in v if e["name"].startswith("iPhone")))')"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          xcodebuild build-for-testing \
+            -scheme MouseSpiderJVM-Package \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/s1-dd" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_LDFLAGS="-Wl,-all_load -Wl,-export_dynamic" \
+            2>&1 | tee "$RUNNER_TEMP/s1-build.log" | tail -n 60
+
+      - name: Stage runtime into the test bundle and run tests
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_BUNDLE="$(find "$RUNNER_TEMP/s1-dd/Build/Products/Debug-iphonesimulator" -name '*.xctest' -type d | head -n 1)"
+          echo "Test bundle: $TEST_BUNDLE"
+          cp -R "$GITHUB_WORKSPACE/build/openjdk/runtime" "$TEST_BUNDLE/runtime"
+          ls -la "$TEST_BUNDLE" | head -n 20
+          set +e
+          xcodebuild test-without-building \
+            -scheme MouseSpiderJVM-Package \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/s1-dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/s1-test.log" | grep -E "S1-JVM|Test Case|Test Suite|passed|failed|error:|Runtime:" | tail -n 80
+          echo "TEST_EXIT=${PIPESTATUS[0]}"

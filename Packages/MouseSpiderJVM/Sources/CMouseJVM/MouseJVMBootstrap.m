@@ -1,0 +1,181 @@
+#include "MouseJVMBootstrap.h"
+
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#import <jni.h>
+
+static JavaVM *g_vm = NULL;
+static bool g_started = false;
+
+// The pinned STATIC_BUILD JVM calls dlopen(NULL, RTLD_FIRST) for its native libraries.
+// In a SwiftPM bundle host that resolves to the test runner executable rather than this image.
+// Bind only this image's static references to a hidden wrapper (same trick as the reference probe).
+__attribute__((visibility("hidden")))
+void *mouse_embedded_dlopen(const char *path, int mode) __asm__("_dlopen");
+
+typedef void *(*MouseRealLoader)(const char *, int);
+
+void *mouse_embedded_dlopen(const char *path, int mode) {
+    static MouseRealLoader realLoader = NULL;
+    if (!realLoader) {
+        realLoader = (MouseRealLoader)dlsym(RTLD_DEFAULT, "dlopen");
+    }
+    if (!realLoader) {
+        return NULL;
+    }
+    if (path == NULL && (mode & RTLD_FIRST)) {
+        Dl_info image = {0};
+        if (!dladdr((const void *)&JNI_CreateJavaVM, &image) || !image.dli_fname) {
+            return NULL;
+        }
+        return realLoader(image.dli_fname, mode | RTLD_NOLOAD);
+    }
+    return realLoader(path, mode);
+}
+
+int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error_out, int error_out_size) {
+    if (g_started) {
+        return JNI_OK;
+    }
+    setenv("JAVA_HOME", runtime_dir, 1);
+
+    char homeOpt[2048];
+    char cpOpt[2048];
+    snprintf(homeOpt, sizeof(homeOpt), "-Djava.home=%s", runtime_dir);
+    snprintf(cpOpt, sizeof(cpOpt), "-Djava.class.path=%s", class_path);
+
+    char *argStrings[10];
+    int count = 0;
+    argStrings[count++] = strdup(homeOpt);
+    argStrings[count++] = strdup(cpOpt);
+    argStrings[count++] = strdup("-Duser.dir=/tmp");
+    argStrings[count++] = strdup("-Djava.awt.headless=true");
+    argStrings[count++] = strdup("-Dfile.encoding=UTF-8");
+    argStrings[count++] = strdup("-Xmx256m");
+    argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
+    argStrings[count++] = strdup("-Xint");
+
+    JavaVMOption options[10];
+    memset(options, 0, sizeof(options));
+    for (int i = 0; i < count; i++) {
+        options[i].optionString = argStrings[i];
+    }
+
+    JavaVMInitArgs settings;
+    memset(&settings, 0, sizeof(settings));
+    settings.version = JNI_VERSION_1_8;
+    settings.nOptions = count;
+    settings.options = options;
+    settings.ignoreUnrecognized = JNI_FALSE;
+
+    JNIEnv *env = NULL;
+    jint result = JNI_CreateJavaVM(&g_vm, (void **)&env, &settings);
+    for (int i = 0; i < count; i++) {
+        free(argStrings[i]);
+    }
+    if (result != JNI_OK) {
+        if (error_out && error_out_size > 0) {
+            snprintf(error_out, error_out_size, "JNI_CreateJavaVM failed with %d", result);
+        }
+        g_vm = NULL;
+        return result;
+    }
+    g_started = true;
+    return JNI_OK;
+}
+
+bool mouse_jvm_is_running(void) {
+    return g_started;
+}
+
+static JNIEnv *attached_env(void) {
+    if (!g_started || !g_vm) {
+        return NULL;
+    }
+    JNIEnv *env = NULL;
+    if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_8) != JNI_OK) {
+        if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&env, NULL) != JNI_OK) {
+            return NULL;
+        }
+    }
+    return env;
+}
+
+char *mouse_jvm_call_static_string(const char *class_name, const char *method_name, const char *signature, const char *arg0, const char *arg1) {
+    JNIEnv *env = attached_env();
+    if (!env) {
+        return NULL;
+    }
+    jclass cls = (*env)->FindClass(env, class_name);
+    if (!cls) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionDescribe(env);
+            (*env)->ExceptionClear(env);
+        }
+        return NULL;
+    }
+    jmethodID mid = (*env)->GetStaticMethodID(env, cls, method_name, signature);
+    if (!mid) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, cls);
+        return NULL;
+    }
+
+    int argCount = (signature[1] == ')') ? 0 : (signature[3] == ')' || signature[2] == ')' ? 1 : 2);
+    jvalue values[2];
+    memset(values, 0, sizeof(values));
+    jstring s0 = arg0 ? (*env)->NewStringUTF(env, arg0) : NULL;
+    jstring s1 = arg1 ? (*env)->NewStringUTF(env, arg1) : NULL;
+    if (argCount >= 1) values[0].l = s0;
+    if (argCount >= 2) values[1].l = s1;
+
+    jstring result = (jstring)(*env)->CallStaticObjectMethodA(env, cls, mid, values);
+    char *copy = NULL;
+    if (!(*env)->ExceptionCheck(env) && result) {
+        const char *utf = (*env)->GetStringUTFChars(env, result, NULL);
+        if (utf) {
+            copy = strdup(utf);
+            (*env)->ReleaseStringUTFChars(env, result, utf);
+        }
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+    if (s0) (*env)->DeleteLocalRef(env, s0);
+    if (s1) (*env)->DeleteLocalRef(env, s1);
+    if (result) (*env)->DeleteLocalRef(env, result);
+    (*env)->DeleteLocalRef(env, cls);
+    return copy;
+}
+
+int64_t mouse_jvm_call_static_long(const char *class_name, const char *method_name) {
+    JNIEnv *env = attached_env();
+    if (!env) return -1;
+    jclass cls = (*env)->FindClass(env, class_name);
+    if (!cls) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        return -1;
+    }
+    jmethodID mid = (*env)->GetStaticMethodID(env, cls, method_name, "()J");
+    if (!mid) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cls);
+        return -1;
+    }
+    jlong value = (*env)->CallStaticLongMethod(env, cls, mid);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        value = -1;
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    return (int64_t)value;
+}
+
+void mouse_jvm_free(char *pointer) {
+    free(pointer);
+}

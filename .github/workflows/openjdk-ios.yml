@@ -1,0 +1,74 @@
+name: OpenJDK Mobile (S1)
+
+# Builds OpenJDK Mobile Zero as a static XCFramework plus a jlink Java runtime for iOS Simulator,
+# caches both by pinned commit, and keeps them as a downloadable artifact for spike S1.
+# Manual only (`workflow_dispatch`), because a full OpenJDK build takes ~25-40 minutes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk:
+        description: Target SDK
+        type: choice
+        options: [iphonesimulator, iphoneos]
+        default: iphonesimulator
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openjdk-mobile-${{ inputs.sdk }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: OpenJDK Mobile Zero (${{ inputs.sdk }})
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      RUNTIME_CACHE_KEY: openjdk-mobile-c13417aa-v2-${{ inputs.sdk }}-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "27"
+
+      - name: Install build tools
+        run: brew install autoconf make
+
+      - name: Restore cached runtime
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/openjdk/OpenJDK.xcframework
+            build/openjdk/runtime
+          key: ${{ env.RUNTIME_CACHE_KEY }}
+
+      - name: Build OpenJDK Mobile Zero
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          chmod +x scripts/ci/build_openjdk_ios.sh
+          bash scripts/ci/build_openjdk_ios.sh "${{ inputs.sdk }}" build/openjdk
+
+      - name: Verify runtime image
+        run: |
+          test -d build/openjdk/OpenJDK.xcframework
+          test -f build/openjdk/runtime/lib/modules
+          du -sh build/openjdk/runtime build/openjdk/OpenJDK.xcframework
+
+      - name: Upload OpenJDK runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: openjdk-mobile-${{ inputs.sdk }}
+          path: |
+            build/openjdk/OpenJDK.xcframework
+            build/openjdk/runtime
+          if-no-files-found: error
+          retention-days: 30
