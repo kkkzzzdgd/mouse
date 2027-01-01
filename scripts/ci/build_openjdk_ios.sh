@@ -219,19 +219,16 @@ subprocess.run([
 print("Runtime image size (MB):", sum(f.stat().st_size for f in image.rglob("*") if f.is_file()) // (1024 * 1024))
 PY
 
-libraries=( "$DEVICE_ROOT/hotspot/variant-zero/libjvm/objs/static/libjvm.a" "$work/support/libffi.a" )
-for entry in java.base/java java.base/verify java.base/zip java.base/net java.base/nio java.base/jimage java.management/management jdk.management/management_ext; do
-  module="${entry%/*}"
-  library="${entry#*/}"
-  native_library="$DEVICE_ROOT/support/native/$module/lib$library/static/lib$library.a"
-  [[ -f "$native_library" ]] || { echo "Missing native iOS library: $native_library" >&2; exit 3; }
-  libraries+=("$native_library")
-done
-rm -f "$out/libOpenJDK.a"
-libtool -static -o "$out/libOpenJDK.a" "${libraries[@]}"
-mkdir -p "$out/include"
-cp "$DEVICE_ROOT"/jdk/include/*.h "$out/include/"
-cp "$DEVICE_ROOT"/jdk/include/ios/*.h "$out/include/"
-rm -rf "$out/OpenJDK.xcframework"
-xcodebuild -create-xcframework -library "$out/libOpenJDK.a" -headers "$out/include" -output "$out/OpenJDK.xcframework"
-echo "Built OpenJDK.xcframework"
+# Package EVERY static native library produced for the target into one fat archive so symbols
+# referenced by java.base classes (e.g. libprefs, libjawt or libverify helpers) are not missed.
+mapfile -t device_libs < <(find "$DEVICE_ROOT" -path "*/static/lib*.a" -type f | sort)
+libraries=( "${device_libs[@]}" "$work/support/libffi.a" )
+echo "Packaging ${#libraries[@]} static libraries into libOpenJDK.a"
+rm -f "$out_dir/libOpenJDK.a"
+libtool -static -o "$out_dir/libOpenJDK.a" "${libraries[@]}"
+mkdir -p "$out_dir/include"
+cp "$DEVICE_ROOT"/jdk/include/*.h "$out_dir/include/"
+cp "$DEVICE_ROOT"/jdk/include/ios/*.h "$out_dir/include/"
+rm -rf "$out_dir/OpenJDK.xcframework"
+xcodebuild -create-xcframework -library "$out_dir/libOpenJDK.a" -headers "$out_dir/include" -output "$out_dir/OpenJDK.xcframework"
+echo "Built OpenJDK.xcframework at $out_dir"
