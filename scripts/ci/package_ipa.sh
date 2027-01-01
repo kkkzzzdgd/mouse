@@ -27,7 +27,7 @@ while IFS= read -r -d '' nested; do
 done < <(find "$out/Payload" \( -name "*.framework" -o -name "*.appex" -o -name "*.dylib" \) -type d -print0)
 codesign --force --sign - --timestamp=none "$out/Payload/$name.app"
 
-(cd "$out" && zip -qyr "$ipa" Payload)
+(cd "$out" && zip -qyr "$(basename "$ipa")" Payload)
 rm -rf "$out/Payload"
 (cd "$out" && shasum -a 256 "$(basename "$ipa")" > SHA256SUMS)
 echo "$ipa"

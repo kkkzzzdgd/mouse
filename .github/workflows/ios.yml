@@ -45,14 +45,10 @@ jobs:
           echo "iphone=$(scripts/ci/pick_simulator.sh iPhone)" >> "$GITHUB_OUTPUT"
           echo "ipad=$(scripts/ci/pick_simulator.sh iPad)" >> "$GITHUB_OUTPUT"
 
-      # Booting up front keeps the first XCUIApplication launch from racing a cold boot.
-      - name: Boot simulators
-        run: |
-          set -euo pipefail
-          for udid in "${{ steps.sims.outputs.iphone }}" "${{ steps.sims.outputs.ipad }}"; do
-            xcrun simctl boot "$udid" || true
-            xcrun simctl bootstatus "$udid" -b
-          done
+      # Booting up front keeps the first XCUIApplication launch from racing a cold boot. Each
+      # simulator is booted (and, if a boot fails, erased and retried) right before it is used.
+      - name: Boot iPhone simulator
+        run: scripts/ci/boot_simulator.sh "${{ steps.sims.outputs.iphone }}"
 
       - name: Build (iPhone simulator)
         run: |
@@ -77,6 +73,9 @@ jobs:
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/iphone.xcresult \
             | xcbeautify
+
+      - name: Boot iPad simulator
+        run: scripts/ci/boot_simulator.sh "${{ steps.sims.outputs.ipad }}"
 
       - name: UI tests (iPad)
         run: |
