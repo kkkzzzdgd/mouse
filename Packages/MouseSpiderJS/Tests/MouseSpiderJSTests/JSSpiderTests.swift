@@ -169,7 +169,7 @@ struct JSSpiderTests {
             default: return JSHTTPResponse(status: 404)
             }
         }
-        let runtime = JSSpiderRuntime(siteKey: "catalog", http: { try fixture.handle($0) })
+        let runtime = JSSpiderRuntime(siteKey: "catalog", http: { fixture.handle($0) })
         let clock = ContinuousClock()
         let start = clock.now
 
@@ -206,7 +206,7 @@ struct JSSpiderTests {
         let fixture = FixtureHTTP { _ in
             JSHTTPResponse(status: 200, body: Data(#"{"play_url":"https://cdn.signed.test/play/star.m3u8"}"#.utf8))
         }
-        let runtime = JSSpiderRuntime(siteKey: "signed", http: { try fixture.handle($0) })
+        let runtime = JSSpiderRuntime(siteKey: "signed", http: { fixture.handle($0) })
         let clock = ContinuousClock()
         let start = clock.now
 
@@ -237,7 +237,7 @@ struct JSSpiderTests {
             default: return JSHTTPResponse(status: 404)
             }
         }
-        let runtime = JSSpiderRuntime(siteKey: "post", http: { try fixture.handle($0) })
+        let runtime = JSSpiderRuntime(siteKey: "post", http: { fixture.handle($0) })
         let clock = ContinuousClock()
         let start = clock.now
 
@@ -264,7 +264,7 @@ struct JSSpiderTests {
         #expect(elapsed < .seconds(2))
 
         // The local store is passed in, so a fresh runtime starts with the saved token.
-        let restored = JSSpiderRuntime(siteKey: "post", storage: ["token": "tok-777"], http: { try fixture.handle($0) })
+        let restored = JSSpiderRuntime(siteKey: "post", storage: ["token": "tok-777"], http: { fixture.handle($0) })
         try restored.evaluate(postSpider, source: "local_post.js")
         #expect(try restored.call("storedToken").toString() == "tok-777")
     }
