@@ -100,31 +100,14 @@ jobs:
           rm -rf Packages/MouseSpiderJVM/Vendor
           mkdir -p Packages/MouseSpiderJVM/Vendor
           cp -R build/openjdk/OpenJDK.xcframework Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework
-          # libOpenJDK.a is a fat (arm64 + x86_64) archive and libjli packs BOTH generic Unix java_md.o
-          # and macOS java_md_macosx.o (10 duplicate symbols with -all_load). Thin each slice with lipo,
-          # drop java_md.o via ar, then recombine into a fat archive again.
+          # Rebuild libOpenJDK.a from the original static sub-archives WITHOUT libjli.a (the java launcher,
+          # which we never use because we start the VM via JNI_CreateJavaVM from libjvm.a). Using libtool
+          # directly on .a inputs avoids extracting .o members and overwriting same-named objects.
           LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
-          mkdir -p /tmp/jdk-slices
-          for arch in arm64 x86_64; do
-            if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/orig_$arch.a" 2>/dev/null; then
-              mkdir -p "/tmp/jdk-slices/extract_$arch"
-              (cd "/tmp/jdk-slices/extract_$arch" && ar -x "/tmp/jdk-slices/orig_$arch.a")
-              ls "/tmp/jdk-slices/extract_$arch" | grep -E 'java_md|main\.o|^java\.o' || true
-              # Drop libjli command-line launcher objects (we embed via JNI_CreateJavaVM in libjvm.a).
-              rm -f "/tmp/jdk-slices/extract_$arch/java_md.o" \
-                    "/tmp/jdk-slices/extract_$arch/java_md_common.o" \
-                    "/tmp/jdk-slices/extract_$arch/java_md_macosx.o" \
-                    "/tmp/jdk-slices/extract_$arch/java.o"
-              libtool -static -o "/tmp/jdk-slices/$arch.a" "/tmp/jdk-slices/extract_$arch"/*.o
-            fi
-          done
-          CLEAN_SLICES=()
-          for arch in arm64 x86_64; do
-            if [ -f "/tmp/jdk-slices/$arch.a" ]; then CLEAN_SLICES+=("/tmp/jdk-slices/$arch.a"); fi
-          done
-          lipo -create "${CLEAN_SLICES[@]}" -output "$LIB_PATH"
+          SUB_LIBS=$(find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' | LC_ALL=C sort)
+          rm -f "$LIB_PATH"
+          libtool -static -o "$LIB_PATH" $SUB_LIBS build/openjdk-work/support/libffi.a
           lipo -info "$LIB_PATH"
-          lipo -thin arm64 "$LIB_PATH" -output /tmp/jdk-slices/check.a && (ar -t /tmp/jdk-slices/check.a | grep 'java_md' || true)
 
       - name: Build for testing on iOS Simulator
         timeout-minutes: 20
