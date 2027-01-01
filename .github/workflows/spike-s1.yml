@@ -111,7 +111,26 @@ jobs:
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
           bash ../../scripts/ci/boot_simulator.sh "$UDID" || xcrun simctl bootstatus "$UDID" -b || true
-          SCHEME="$(xcodebuild -list -json -skipPackagePluginValidation -skipMacroValidation | python3 -c 'import json,sys; s=json.load(sys.stdin)["project"]["schemes"]; print(next((x for x in s if x=="MouseSpiderJVM"), next(x for x in s if "MouseSpiderJVM" in x)))')"
+          # Pure SwiftPM package directory: -json nests schemes under "package" (or top-level),
+          # not "project". Fall back to parsing plain text output if JSON layout differs.
+          xcodebuild -list -json -skipPackagePluginValidation -skipMacroValidation > /tmp/s1-list.json 2>/tmp/s1-list.err || true
+          SCHEME="$(python3 - <<'PY'
+          import json, pathlib
+          schemes = []
+          try:
+              obj = json.loads(pathlib.Path('/tmp/s1-list.json').read_text())
+              schemes = obj.get('project', obj).get('schemes') or obj.get('package', {}).get('schemes') or []
+          except Exception:
+              pass
+          if not schemes:
+              import subprocess
+              out = subprocess.run(['xcodebuild', '-list', '-skipPackagePluginValidation', '-skipMacroValidation'], capture_output=True, text=True).stdout
+              tail = out.split('Schemes:')[-1]
+              schemes = [line.strip() for line in tail.splitlines() if line.strip()]
+          exact = [s for s in schemes if s == 'MouseSpiderJVM'] or [s for s in schemes if 'MouseSpiderJVM' in s]
+          print(exact[0] if exact else 'MouseSpiderJVM')
+          PY
+          )"
           echo "Using scheme: $SCHEME"
           echo "S1_SCHEME=$SCHEME" >> "$GITHUB_ENV"
           set +e
