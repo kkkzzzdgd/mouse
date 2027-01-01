@@ -109,7 +109,12 @@ jobs:
           # simpler: pass every original sub-archive via a response file and link with libtool -filelist.
           SUB_LIBS=$(find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' | LC_ALL=C sort)
           find "$GITHUB_WORKSPACE/build/openjdk-work/mobile/build/iossim-aarch64-zero-release" -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
-          echo "$PWD/build/openjdk-work/support/libffi.a" >> "$RUNNER_TEMP/static-libs.txt"
+          # support/libffi.a is not in the incremental cache; re-fetch the pinned libffi zip (2s).
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/libffi.zip" \
+            "https://github.com/openjdk-mobile/ios-tools/releases/download/libffi-build/libffi-ios-sim.zip"
+          mkdir -p "$RUNNER_TEMP/libffi-extract"
+          python3 -c "import zipfile; zipfile.ZipFile('$RUNNER_TEMP/libffi.zip').extractall('$RUNNER_TEMP/libffi-extract')"
+          find "$RUNNER_TEMP/libffi-extract" -name 'libffi.a' -type f | head -n 1 >> "$RUNNER_TEMP/static-libs.txt"
           sed 's/^/-Wl,-force_load,/' "$RUNNER_TEMP/static-libs.txt" | tr '\n' ' ' > "$RUNNER_TEMP/ldflags.txt"
           printf ' -Wl,-export_dynamic' >> "$RUNNER_TEMP/ldflags.txt"
           wc -c "$RUNNER_TEMP/ldflags.txt"
