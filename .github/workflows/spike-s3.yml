@@ -100,9 +100,9 @@ jobs:
           ../../scripts/ci/boot_simulator.sh "$UDID"
           SCHEME="MousePlayer"
           echo "Using scheme: $SCHEME"
-          # Do NOT pass global -warnings-as-errors here: SwiftPM passes -suppress-warnings to
-          # binary/dependency targets (Libmpv etc.) and clang rejects the combination.
-          # Lint + strict warnings are enforced by core.yml / MouseCore; this job is about playback behaviour.
+          # MouseCore/Package.swift sets .treatAllWarnings(as: .error) (-warnings-as-errors), and
+          # xcodebuild adds -suppress-warnings to package targets by default. The pair conflicts in
+          # swiftc ("conflicting options"), so explicitly turn SWIFT_SUPPRESS_WARNINGS off.
           set +e
           xcodebuild build-for-testing \
             -scheme "MousePlayer" \
@@ -110,21 +110,27 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/s3-build.log" | grep -E "error:|warning:|Build succeeded|TEST_BUILD|Compiling|note: Using" | tail -n 60
-          BUILD_EXIT="${PIPESTATUS[0]}"
+            SWIFT_SUPPRESS_WARNINGS=NO \
+            > "$RUNNER_TEMP/s3-build.log" 2>&1
+          BUILD_EXIT=$?
           echo "BUILD_EXIT=$BUILD_EXIT"
-          if [ "$BUILD_EXIT" != "0" ]; then tail -n 80 "$RUNNER_TEMP/s3-build.log"; exit 1; fi
+          grep -E "error:|warning:|TEST BUILD|BUILD SUCCEEDED" "$RUNNER_TEMP/s3-build.log" | tail -n 60 || true
+          if [ "$BUILD_EXIT" != "0" ]; then
+            tail -n 80 "$RUNNER_TEMP/s3-build.log"
+            exit 1
+          fi
           xcodebuild test-without-building \
             -scheme "MousePlayer" \
             -destination "platform=iOS Simulator,id=$UDID" \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/s3-xcodebuild.log" | grep -E "SPIKE-S3|Test Case|Test Suite|passed|failed|error:|XCODE_TEST_EXIT" | tail -n 120
-          XCODE_EXIT="${PIPESTATUS[0]}"
+            > "$RUNNER_TEMP/s3-xcodebuild.log" 2>&1
+          XCODE_EXIT=$?
           set -e
           echo "XCODE_TEST_EXIT=$XCODE_EXIT"
+          grep -E "SPIKE-S3|Test Case|Test Suite|passed|failed|error:" "$RUNNER_TEMP/s3-xcodebuild.log" | tail -n 120 || true
           if [ "$XCODE_EXIT" != "0" ]; then
             echo "Playback tests failed; tail of full log:"
-            grep -E "error:|failed|XCTAssert|Issue recorded|Expectation failed" "$RUNNER_TEMP/s3-xcodebuild.log" | tail -n 60 || true
+            tail -n 80 "$RUNNER_TEMP/s3-xcodebuild.log"
             exit 1
           fi
           echo "=== Range server requests ==="
