@@ -19,6 +19,11 @@ let package = Package(
         .library(name: "MouseConfig", targets: ["MouseConfig"]),
         .library(name: "MouseCms", targets: ["MouseCms"]),
         .library(name: "MouseSupport", targets: ["MouseSupport"]),
+        .library(name: "MouseSearch", targets: ["MouseSearch"]),
+        .library(name: "MouseM3U8", targets: ["MouseM3U8"]),
+        .library(name: "MousePlaybackLogic", targets: ["MousePlaybackLogic"]),
+        .library(name: "MouseSubtitles", targets: ["MouseSubtitles"]),
+        .library(name: "MouseDanmaku", targets: ["MouseDanmaku"]),
     ],
     targets: [
         .target(name: "MouseModels", swiftSettings: coreSettings),
@@ -29,5 +34,17 @@ let package = Package(
         .testTarget(name: "MouseCmsTests", dependencies: ["MouseCms", "MouseConfig"], swiftSettings: coreSettings),
         .target(name: "MouseSupport", dependencies: ["MouseModels"], swiftSettings: coreSettings),
         .testTarget(name: "MouseSupportTests", dependencies: ["MouseSupport"], swiftSettings: coreSettings),
+        .target(name: "MouseSearch", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseSearchTests", dependencies: ["MouseSearch"], swiftSettings: coreSettings),
+        .target(name: "MouseM3U8", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseM3U8Tests", dependencies: ["MouseM3U8"], swiftSettings: coreSettings),
+        .target(name: "MousePlaybackLogic", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(
+            name: "MousePlaybackLogicTests", dependencies: ["MousePlaybackLogic"],
+            swiftSettings: coreSettings),
+        .target(name: "MouseSubtitles", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseSubtitlesTests", dependencies: ["MouseSubtitles"], swiftSettings: coreSettings),
+        .target(name: "MouseDanmaku", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseDanmakuTests", dependencies: ["MouseDanmaku"], swiftSettings: coreSettings),
     ]
 )
