@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "MouseConfig", targets: ["MouseConfig"]),
         .library(name: "MouseCms", targets: ["MouseCms"]),
         .library(name: "MouseSupport", targets: ["MouseSupport"]),
+        .library(name: "MouseDanmaku", targets: ["MouseDanmaku"]),
     ],
     targets: [
         .target(name: "MouseModels", swiftSettings: coreSettings),
@@ -29,5 +30,7 @@ let package = Package(
         .testTarget(name: "MouseCmsTests", dependencies: ["MouseCms", "MouseConfig"], swiftSettings: coreSettings),
         .target(name: "MouseSupport", dependencies: ["MouseModels"], swiftSettings: coreSettings),
         .testTarget(name: "MouseSupportTests", dependencies: ["MouseSupport"], swiftSettings: coreSettings),
+        .target(name: "MouseDanmaku", dependencies: ["MouseModels"], swiftSettings: coreSettings),
+        .testTarget(name: "MouseDanmakuTests", dependencies: ["MouseDanmaku"], swiftSettings: coreSettings),
     ]
 )
