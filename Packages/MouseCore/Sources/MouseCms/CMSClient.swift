@@ -82,7 +82,9 @@ public struct CMSClient: Sendable {
     }
 
     /// One page of a category, narrowed by `filters` (`key` to option value).
-    public func category(_ site: Site, id: String, page number: Int, filters: [String: String] = [:]) async throws -> VodPageResult {
+    public func category(_ site: Site, id: String, page number: Int, filters: [String: String] = [:]) async throws
+        -> VodPageResult
+    {
         guard let endpoint = Self.endpoint(for: site) else { throw CMSError.noEndpoint(site.key.rawValue) }
         let extendQuery = Self.extendParameter(for: site).map { [("extend", $0)] } ?? []
         let filterJSON = filters.isEmpty ? "{}" : JSONValue.object(filters.mapValues(JSONValue.string)).rendered
@@ -159,7 +161,9 @@ public struct CMSClient: Sendable {
 
     /// Asks a type-4 site to resolve an episode to a media address.
     public func play(_ site: Site, flag: String, id: String) async throws -> PlayResult {
-        guard site.type == .extendedCMS, let endpoint = Self.endpoint(for: site) else { throw CMSError.noEndpoint(site.key.rawValue) }
+        guard site.type == .extendedCMS, let endpoint = Self.endpoint(for: site) else {
+            throw CMSError.noEndpoint(site.key.rawValue)
+        }
         var query: [(String, String)] = [("play", id), ("flag", flag)]
         query += Self.extendParameter(for: site).map { [("extend", $0)] } ?? []
         let body = try await get(endpoint, site, query)
@@ -178,7 +182,9 @@ public struct CMSClient: Sendable {
         text.hasPrefix("http://") || text.hasPrefix("https://")
     }
 
-    private func page(_ endpoint: String, _ site: Site, _ query: [(String, String)], keeping previous: VodPageResult? = nil) async throws
+    private func page(
+        _ endpoint: String, _ site: Site, _ query: [(String, String)], keeping previous: VodPageResult? = nil
+    ) async throws
         -> VodPageResult
     {
         var result = CMSResponseParser.page(try await get(endpoint, site, query), site: site)

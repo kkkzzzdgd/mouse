@@ -4,8 +4,9 @@ public struct XMLNode: Sendable, Hashable {
     public var name: String
     /// Attributes, with lower-cased names and decoded values.
     public var attributes: [String: String]
-    /// The element's own text: entities decoded, surrounding whitespace removed. Text of
-    /// children is not included.
+    /// The element's own text: entities decoded, surrounding whitespace removed.
+    ///
+    /// Text of children is not included.
     public var text: String
     public var children: [XMLNode]
 
@@ -196,7 +197,9 @@ public enum XMLDocument {
                     break
                 }
                 let attributeStart = index
-                while index < chars.count, !chars[index].isXMLWhitespace, chars[index] != "=", chars[index] != ">", chars[index] != "/" {
+                while index < chars.count, !chars[index].isXMLWhitespace, chars[index] != "=", chars[index] != ">",
+                    chars[index] != "/"
+                {
                     index += 1
                 }
                 guard index > attributeStart else {

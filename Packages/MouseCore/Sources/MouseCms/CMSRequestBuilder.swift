@@ -22,7 +22,7 @@ public enum PercentEncoding {
     /// Decodes `%XX` sequences and `+` (as space) in `text`; malformed sequences are kept.
     public static func decodeQueryComponent(_ text: String) -> String {
         let bytes = Array(text.utf8)
-        var output = [UInt8]()
+        var output: [UInt8] = []
         output.reserveCapacity(bytes.count)
         var index = 0
         while index < bytes.count {
@@ -43,7 +43,9 @@ public enum PercentEncoding {
         return String(decoding: output, as: UTF8.self)
     }
 
-    private static let hexDigits: [Character] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
+    private static let hexDigits: [Character] = [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F",
+    ]
 
     private static func hexValue(_ byte: UInt8) -> UInt8? {
         switch byte {
@@ -68,6 +70,8 @@ public enum CMSURL {
         }
         guard !query.isEmpty else { return url }
         url += url.contains("?") ? "&" : "?"
-        return url + query.map { PercentEncoding.queryComponent($0.name) + "=" + PercentEncoding.queryComponent($0.value) }.joined(separator: "&")
+        return url
+            + query.map { PercentEncoding.queryComponent($0.name) + "=" + PercentEncoding.queryComponent($0.value) }
+            .joined(separator: "&")
     }
 }

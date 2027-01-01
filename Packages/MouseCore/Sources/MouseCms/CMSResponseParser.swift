@@ -19,7 +19,8 @@ public enum CMSResponseParser {
                 return value
             }
             for (open, close) in [("{", "}"), ("[", "]")] {
-                if let start = candidate.firstIndex(of: Character(open)), let end = candidate.lastIndex(of: Character(close)), start < end,
+                if let start = candidate.firstIndex(of: Character(open)),
+                    let end = candidate.lastIndex(of: Character(close)), start < end,
                     let value = LenientJSON.optional(String(candidate[start...end]))
                 {
                     return value
@@ -136,27 +137,30 @@ public enum CMSResponseParser {
         let id = nonEmpty(fields.text(of: "id")) ?? video.attribute("id") ?? fields.attribute("id") ?? ""
         let name = fields.text(of: "name")
         guard !id.isEmpty || !name.isEmpty else { return nil }
-        let sources = (fields.first(named: "dl") ?? video.first(named: "dl")).map { dl in
-            dl.all(named: "dd").compactMap { dd -> PlayFrom? in
-                let episodes = PlayURL.episodes(from: dd.text)
-                guard !episodes.isEmpty else { return nil }
-                return PlayFrom(flag: dd.attribute("flag") ?? dd.text(of: "flag"), episodes: episodes)
-            }
-        } ?? []
+        let sources =
+            (fields.first(named: "dl") ?? video.first(named: "dl")).map { dl in
+                dl.all(named: "dd").compactMap { dd -> PlayFrom? in
+                    let episodes = PlayURL.episodes(from: dd.text)
+                    guard !episodes.isEmpty else { return nil }
+                    return PlayFrom(flag: dd.attribute("flag") ?? dd.text(of: "flag"), episodes: episodes)
+                }
+            } ?? []
         let item = VodItem(
             id: id,
             name: name,
             pic: fields.text(of: "pic"),
-            remarks: nonEmpty(fields.text(of: "note")) ?? nonEmpty(fields.text(of: "state")).flatMap { state in
-                state.allSatisfy(\.isNumber) ? nil : state
-            },
+            remarks: nonEmpty(fields.text(of: "note"))
+                ?? nonEmpty(fields.text(of: "state")).flatMap { state in
+                    state.allSatisfy(\.isNumber) ? nil : state
+                },
             year: nonEmpty(fields.text(of: "year")),
             area: nonEmpty(fields.text(of: "area")),
             actor: nonEmpty(fields.text(of: "actor")),
             director: nonEmpty(fields.text(of: "director")),
             content: nonEmpty(fields.text(of: "des")),
             typeName: nonEmpty(fields.text(of: "type")),
-            doubanID: VodItem.validDoubanID(nonEmpty(fields.text(of: "vod_douban_id")) ?? nonEmpty(fields.text(of: "douban_id"))),
+            doubanID: VodItem.validDoubanID(
+                nonEmpty(fields.text(of: "vod_douban_id")) ?? nonEmpty(fields.text(of: "douban_id"))),
             tag: nonEmpty(fields.text(of: "tag")),
             action: nonEmpty(fields.text(of: "action"))
         )
@@ -172,7 +176,9 @@ public enum CMSResponseParser {
 extension VodCategory {
     /// A `<class>` entry: `<ty id="1">电影</ty>`.
     init?(xml node: XMLNode) {
-        guard let id = node.attribute("id") ?? node.attribute("tid"), !id.isEmpty, !node.text.isEmpty else { return nil }
+        guard let id = node.attribute("id") ?? node.attribute("tid"), !id.isEmpty, !node.text.isEmpty else {
+            return nil
+        }
         self.init(id: id, name: node.text)
     }
 }
