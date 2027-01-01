@@ -59,8 +59,8 @@ jobs:
           chmod +x scripts/ci/build_openjdk_ios.sh
           bash scripts/ci/build_openjdk_ios.sh iphonesimulator build/openjdk
 
-      - name: Save OpenJDK runtime cache immediately (before tests run)
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Save OpenJDK runtime cache immediately (even on later step failure)
+        if: always() && steps.cache.outputs.cache-hit != 'true' && hashFiles('build/openjdk/OpenJDK.xcframework/Info.plist') != ''
         uses: actions/cache/save@v6
         with:
           path: |
