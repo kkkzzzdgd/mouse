@@ -100,6 +100,14 @@ jobs:
           rm -rf Packages/MouseSpiderJVM/Vendor
           mkdir -p Packages/MouseSpiderJVM/Vendor
           cp -R build/openjdk/OpenJDK.xcframework Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework
+          # libjli archive packs BOTH generic Unix java_md.o and macOS java_md_macosx.o. With -all_load
+          # both get pulled in (10 duplicate JVMInit symbols). Drop generic java_md.o from the staged copy.
+          LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
+          if ar -t "$LIB_PATH" | grep -qx 'java_md.o'; then
+            ar -d "$LIB_PATH" java_md.o
+            echo "Removed duplicate java_md.o from staged libOpenJDK.a"
+          fi
+          ar -t "$LIB_PATH" | grep 'java_md' || true
 
       - name: Build for testing on iOS Simulator
         timeout-minutes: 20
@@ -142,7 +150,7 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             OTHER_LDFLAGS="-Wl,-all_load -Wl,-export_dynamic" \
-            2>&1 | tee "$RUNNER_TEMP/s1-build.log" | tail -n 80
+            > "$RUNNER_TEMP/s1-build.log" 2>&1
           BUILD_EXIT="${PIPESTATUS[0]}"
           set -e
           echo "BUILD_EXIT=$BUILD_EXIT"
