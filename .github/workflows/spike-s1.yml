@@ -171,6 +171,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd Packages/MouseSpiderJVM
           SCHEME="${S1_SCHEME:-MouseSpiderJVM}"
           # Stage runtime into every plausible bundle/resource root Bundle.module or xctest may resolve to.
           find "$RUNNER_TEMP/s1-dd/Build/Products" \( -name '*.xctest' -o -name '*.bundle' \) -type d | while read -r dir; do
