@@ -107,7 +107,7 @@ jobs:
           mkdir -p /tmp/jdk-slices
           for arch in arm64 x86_64; do
             if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/$arch.a" 2>/dev/null; then
-              ar -d "/tmp/jdk-slices/$arch.a" java_md.o
+              ar -d "/tmp/jdk-slices/$arch.a" java_md.o || true
             fi
           done
           lipo -create /tmp/jdk-slices/*.a -output "$LIB_PATH"
