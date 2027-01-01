@@ -162,13 +162,14 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
-            OTHER_LDFLAGS="-Wl,-all_load -Wl,-export_dynamic" \
+            OTHER_LDFLAGS="-Wl,-export_dynamic" \
             > "$RUNNER_TEMP/s1-build.log" 2>&1
-          BUILD_EXIT="${PIPESTATUS[0]}"
+          BUILD_EXIT=$?
           set -e
           echo "BUILD_EXIT=$BUILD_EXIT"
           if [ "$BUILD_EXIT" != "0" ]; then
-            grep -E "error:|Undefined symbol|ld:" "$RUNNER_TEMP/s1-build.log" | head -n 60 || true
+            grep -E "error:|Undefined|duplicate symbol|referenced from|ld:" "$RUNNER_TEMP/s1-build.log" | grep -v "warning:" | head -n 80 || true
+            tail -n 30 "$RUNNER_TEMP/s1-build.log"
             exit 1
           fi
 
