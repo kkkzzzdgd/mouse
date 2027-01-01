@@ -184,9 +184,10 @@ public struct ProgressStore: Sendable {
     public func remove(siteKey: String, vodID: String, playFrom: String) async throws {
         try await database.queue.write { db in
             try db.execute(
-                sql:
-                    "DELETE FROM playback_progress WHERE siteKey = :siteKey AND vodID = :vodID AND playFrom = :playFrom",
-                arguments: ["siteKey": siteKey, "vodID": vodID, "playFrom": playFrom])
+                sql: """
+                    DELETE FROM playback_progress
+                    WHERE siteKey = :siteKey AND vodID = :vodID AND playFrom = :playFrom
+                    """, arguments: ["siteKey": siteKey, "vodID": vodID, "playFrom": playFrom])
         }
     }
 
