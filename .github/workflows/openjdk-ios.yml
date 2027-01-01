@@ -25,8 +25,6 @@ jobs:
     name: OpenJDK Mobile Zero (${{ inputs.sdk }})
     runs-on: macos-latest
     timeout-minutes: 90
-    env:
-      RUNTIME_CACHE_KEY: openjdk-mobile-c13417aa-v2-${{ inputs.sdk }}-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -49,7 +47,7 @@ jobs:
           path: |
             build/openjdk/OpenJDK.xcframework
             build/openjdk/runtime
-          key: ${{ env.RUNTIME_CACHE_KEY }}
+          key: openjdk-mobile-c13417aa-v2-${{ inputs.sdk }}-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
 
       - name: Build OpenJDK Mobile Zero
         if: steps.cache.outputs.cache-hit != 'true'

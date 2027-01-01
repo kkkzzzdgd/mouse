@@ -24,8 +24,6 @@ jobs:
     name: OpenJDK Zero on iOS Simulator
     runs-on: macos-latest
     timeout-minutes: 110
-    env:
-      RUNTIME_CACHE_KEY: openjdk-mobile-c13417aa-v2-iphonesimulator-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -48,7 +46,7 @@ jobs:
           path: |
             build/openjdk/OpenJDK.xcframework
             build/openjdk/runtime
-          key: ${{ env.RUNTIME_CACHE_KEY }}
+          key: openjdk-mobile-c13417aa-v2-iphonesimulator-${{ hashFiles('scripts/ci/build_openjdk_ios.sh') }}
 
       - name: Build OpenJDK Mobile Zero (first run only)
         if: steps.cache.outputs.cache-hit != 'true'
