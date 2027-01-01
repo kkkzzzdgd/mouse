@@ -32,8 +32,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen and xcbeautify
+        run: brew install xcodegen xcbeautify
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -41,6 +41,7 @@ jobs:
       - name: Pick simulators
         id: sims
         run: |
+          set -euo pipefail
           echo "iphone=$(scripts/ci/pick_simulator.sh iPhone)" >> "$GITHUB_OUTPUT"
           echo "ipad=$(scripts/ci/pick_simulator.sh iPad)" >> "$GITHUB_OUTPUT"
 

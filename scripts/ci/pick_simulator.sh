@@ -5,29 +5,36 @@ set -euo pipefail
 
 family="${1:?usage: pick_simulator.sh <iPhone|iPad>}"
 
-xcrun simctl list devices available --json | python3 - "$family" <<'PY'
+# simctl output goes through a file: `python3 - <<'PY'` already consumes stdin for the program.
+devices_json="$(mktemp)"
+trap 'rm -f "$devices_json"' EXIT
+xcrun simctl list devices available --json > "$devices_json"
+
+python3 - "$family" "$devices_json" <<'PY'
 import json
 import re
 import sys
 
-family = sys.argv[1]
-devices = json.load(sys.stdin)["devices"]
+family, path = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as handle:
+    devices = json.load(handle)["devices"]
 
 
 def runtime_key(runtime):
-    match = re.search(r"iOS-(\d+)-(\d+)", runtime)
-    return tuple(int(part) for part in match.groups()) if match else (0, 0)
+    match = re.search(r"SimRuntime\.iOS-(\d+)-(\d+)", runtime)
+    return tuple(int(part) for part in match.groups()) if match else None
 
 
 best = None
 for runtime, entries in devices.items():
-    if "iOS" not in runtime:
+    key = runtime_key(runtime)
+    if key is None:
         continue
     for entry in entries:
         name = entry["name"]
         if not name.startswith(family):
             continue
-        candidate = (runtime_key(runtime), name)
+        candidate = (key, name)
         if best is None or candidate > best:
             best = candidate
 
