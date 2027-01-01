@@ -106,8 +106,12 @@ jobs:
           LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
           mkdir -p /tmp/jdk-slices
           for arch in arm64 x86_64; do
-            if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/$arch.a" 2>/dev/null; then
-              ar -d "/tmp/jdk-slices/$arch.a" java_md.o || true
+            if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/orig_$arch.a" 2>/dev/null; then
+              mkdir -p "/tmp/jdk-slices/extract_$arch"
+              (cd "/tmp/jdk-slices/extract_$arch" && ar -x "/tmp/jdk-slices/orig_$arch.a")
+              ls "/tmp/jdk-slices/extract_$arch" | grep 'java_md' || true
+              rm -f "/tmp/jdk-slices/extract_$arch/java_md.o"
+              libtool -static -o "/tmp/jdk-slices/$arch.a" "/tmp/jdk-slices/extract_$arch"/*.o
             fi
           done
           lipo -create /tmp/jdk-slices/*.a -output "$LIB_PATH"
