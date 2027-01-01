@@ -15,7 +15,7 @@ mkdir -p "$out_dir"
 out_dir="$(cd "$out_dir" && pwd)"
 
 mobile_commit="c13417aa36f8f44755d0984b58aa735d0b41f233"
-work="${RUNNER_TEMP:-/tmp}/mouse-openjdk"
+work="${OPENJDK_WORK:-$project_root/build/openjdk-work}"
 mkdir -p "$work"
 
 for tool in javac jar autoconf make python3 xcodebuild xcrun; do
@@ -124,10 +124,16 @@ if [[ ! -f "$work/support/libffi.a" ]]; then
   found="$(find "$work/support" -name libffi.a | head -n 1)"
   if [[ -z "$found" ]]; then echo "libffi.a not found in $ffi_file" >&2; exit 3; fi
   cp "$found" "$work/support/libffi.a"
-  ffi_include_dir="$(dirname "$found")/include"
-else
-  ffi_include_dir="$work/support/include"
 fi
+# ffi.h lives at include/ffi/ffi.h and includes <ffi_arm64.h>, so the include search path is include/ffi.
+if [[ -f "$work/support/include/ffi/ffi.h" ]]; then
+  ffi_include_dir="$work/support/include/ffi"
+elif [[ -f "$work/support/include/ffi.h" ]]; then
+  ffi_include_dir="$work/support/include"
+else
+  ffi_include_dir="$(dirname "$(find "$work/support" -name ffi.h | head -n 1)")"
+fi
+echo "libffi include dir: $ffi_include_dir"
 
 sdk_root="$(xcrun --sdk "$sdk_name" --show-sdk-path)"
 mac_sdk_root="$(xcrun --sdk macosx --show-sdk-path)"
@@ -146,7 +152,11 @@ bash configure --with-conf-name="$target_conf" \
   "${version_options[@]}" --disable-warnings-as-errors ${extra_flags[@]+"${extra_flags[@]}"} \
   --with-build-jdk="$host_jdk" \
   --with-sysroot="$sdk_root" --with-libffi-include="$ffi_include_dir" \
-  --with-libffi-lib="$work/support" --with-cups-include="$mac_sdk_root/usr/include"
+  --with-libffi-lib="$work/support" --with-cups-include="$mac_sdk_root/usr/include" || {
+    echo "=== Target configure failed; dumping config.log tail ==="
+    tail -n 120 "build/$target_conf/config.log" 2>/dev/null || true
+    exit 1
+  }
 
 "$make_bin" CONF="$target_conf" \
   hotspot-zero-static-libs java.base-static-libs \

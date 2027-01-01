@@ -39,6 +39,12 @@ jobs:
       - name: Install build tools
         run: brew install autoconf make
 
+      - name: Restore host JDK cache (for building jlink/jmod)
+        uses: actions/cache@v6
+        with:
+          path: build/openjdk-work/mobile/build/macos-aarch64-server-release/images/jdk
+          key: openjdk-host-jdk-macos-aarch64-v1-c13417aa
+
       - name: Restore OpenJDK runtime cache
         id: cache
         uses: actions/cache@v6
