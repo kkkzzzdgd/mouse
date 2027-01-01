@@ -75,14 +75,18 @@ public final class AVPlayerEngine: NSObject, PlaybackEngine {
 
     private func updatePlayState() {
         guard let player else { return }
-        if cachedState == .failed || cachedState == .ended {
+        if case .failed = cachedState {
+            emit()
+            return
+        }
+        if cachedState == .ended {
             emit()
             return
         }
         switch player.timeControlStatus {
         case .playing: cachedState = .playing
         case .paused: cachedState = currentDuration > 0 && position >= currentDuration - 0.5 ? .ended : .paused
-        case .waitingToPlay: cachedState = .loading
+        case .waitingToPlayAtSpecifiedRate: cachedState = .loading
         @unknown default: break
         }
         emit()
@@ -133,8 +137,8 @@ public final class AVPlayerEngine: NSObject, PlaybackEngine {
             duration: currentDuration,
             audioTracks: [],
             subtitleTracks: [],
-            videoWidth: player?.currentItem?.presentationSize.width.map(Int.init) ?? 0,
-            videoHeight: player?.currentItem?.presentationSize.height.map(Int.init) ?? 0
+            videoWidth: player?.currentItem.map { Int($0.presentationSize.width) } ?? 0,
+            videoHeight: player?.currentItem.map { Int($0.presentationSize.height) } ?? 0
         )
     }
 
