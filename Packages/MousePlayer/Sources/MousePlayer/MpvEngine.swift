@@ -77,9 +77,7 @@ public final class MpvEngine: PlaybackEngine {
             _ = mpv_set_property_string(handle, "http-header-fields", value)
         }
 
-        let code: Int32 = withArrayOfCStrings(["loadfile", item.url]) { argv in
-            mpv_command(handle, argv)
-        }
+        let code = runCommand(["loadfile", item.url])
         if code < 0 {
             cachedState = .failed("loadfile failed (\(code))")
             emit()
@@ -105,9 +103,7 @@ public final class MpvEngine: PlaybackEngine {
 
     public func seek(to seconds: TimeInterval) async {
         guard let handle else { return }
-        _ = withArrayOfCStrings(["seek", "\(seconds)", "absolute", "exact"]) { argv in
-            mpv_command(handle, argv)
-        }
+        _ = runCommand(["seek", "\(seconds)", "absolute", "exact"])
         emit()
     }
 
@@ -162,11 +158,14 @@ public final class MpvEngine: PlaybackEngine {
         return names
     }
 
-    private func withArrayOfCStrings<R>(_ strings: [String], _ body: ([UnsafePointer<CChar>?]) -> R) -> R {
-        var buffers: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) }
-        buffers.append(nil)
-        defer { for pointer in buffers { free(pointer) } }
-        return body(buffers.map { UnsafePointer<CChar>($0) })
+    private func runCommand(_ arguments: [String]) -> Int32 {
+        guard let handle else { return -1 }
+        var pointers: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
+        pointers.append(nil)
+        defer { for pointer in pointers { free(pointer) } }
+        return pointers.withUnsafeMutableBufferPointer { buffer in
+            mpv_command(handle, buffer.baseAddress)
+        }
     }
 
     private func readProperty(_ path: String) -> String? {
