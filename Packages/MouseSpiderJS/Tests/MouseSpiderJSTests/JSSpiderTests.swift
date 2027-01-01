@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 @testable import MouseSpiderJS
 import Testing
 

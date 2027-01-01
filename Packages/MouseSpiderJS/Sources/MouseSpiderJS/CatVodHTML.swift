@@ -68,24 +68,9 @@ struct HTMLSelector {
     private static func parseCompound(_ text: String, combinator: SelectorCombinator) -> SelectorStep? {
         var step = SelectorStep(combinator: combinator)
         let chars = Array(text)
-        let count = chars.count
         var index = 0
-
-        func isDelimiter(_ character: Character) -> Bool {
-            character == "." || character == "#" || character == "[" || character == ":"
-        }
-
-        if let first = chars.first, !isDelimiter(first) {
-            var tag = ""
-            while index < count, !isDelimiter(chars[index]) {
-                tag.append(chars[index])
-                index += 1
-            }
-            let lowered = tag.lowercased()
-            step.tag = lowered == "*" ? nil : lowered
-        }
-
-        while index < count {
+        step.tag = readTag(chars, &index)
+        while index < chars.count {
             switch chars[index] {
             case ".":
                 index += 1
@@ -96,32 +81,55 @@ struct HTMLSelector {
                 let name = readName(chars, &index, until: isDelimiter)
                 if !name.isEmpty { step.id = name }
             case "[":
-                index += 1
-                var body = ""
-                while index < count, chars[index] != "]" {
-                    body.append(chars[index])
-                    index += 1
-                }
-                if index < count { index += 1 }
-                step.attributes.append(parseAttribute(body))
+                step.attributes.append(readAttribute(chars, &index))
             case ":":
-                index += 1
-                let name = readName(chars, &index) { $0 == "(" || isDelimiter($0) }
-                var argument = ""
-                if index < count, chars[index] == "(" {
-                    index += 1
-                    while index < count, chars[index] != ")" {
-                        argument.append(chars[index])
-                        index += 1
-                    }
-                    if index < count { index += 1 }
-                }
-                if let pseudo = parsePseudo(name.lowercased(), argument: argument) { step.pseudos.append(pseudo) }
+                if let pseudo = readPseudo(chars, &index) { step.pseudos.append(pseudo) }
             default:
                 index += 1
             }
         }
         return step
+    }
+
+    private static func isDelimiter(_ character: Character) -> Bool {
+        character == "." || character == "#" || character == "[" || character == ":"
+    }
+
+    private static func readTag(_ chars: [Character], _ index: inout Int) -> String? {
+        guard let first = chars.first, !isDelimiter(first) else { return nil }
+        var tag = ""
+        while index < chars.count, !isDelimiter(chars[index]) {
+            tag.append(chars[index])
+            index += 1
+        }
+        let lowered = tag.lowercased()
+        return lowered == "*" ? nil : lowered
+    }
+
+    private static func readAttribute(_ chars: [Character], _ index: inout Int) -> (name: String, value: String?) {
+        index += 1
+        var body = ""
+        while index < chars.count, chars[index] != "]" {
+            body.append(chars[index])
+            index += 1
+        }
+        if index < chars.count { index += 1 }
+        return parseAttribute(body)
+    }
+
+    private static func readPseudo(_ chars: [Character], _ index: inout Int) -> SelectorPseudo? {
+        index += 1
+        let name = readName(chars, &index) { $0 == "(" || isDelimiter($0) }
+        var argument = ""
+        if index < chars.count, chars[index] == "(" {
+            index += 1
+            while index < chars.count, chars[index] != ")" {
+                argument.append(chars[index])
+                index += 1
+            }
+            if index < chars.count { index += 1 }
+        }
+        return parsePseudo(name.lowercased(), argument: argument)
     }
 
     private static func readName(_ chars: [Character], _ index: inout Int, until stop: (Character) -> Bool) -> String {

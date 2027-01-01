@@ -139,7 +139,7 @@ public final class JSSpiderRuntime {
         let pdfa: @convention(block) (String, String) -> NSArray = { html, rule in
             CatVodHTML.parseDomForArray(html: html, rule: rule) as NSArray
         }
-        let pd: @convention(block) (String, String, String?) -> String = { html, rule, addURL in
+        let pdFunction: @convention(block) (String, String, String?) -> String = { html, rule, addURL in
             CatVodHTML.parseDomForUrl(html: html, rule: rule, addURL: addURL ?? "")
         }
         let join: @convention(block) (String, String) -> String = { parent, child in
@@ -161,7 +161,7 @@ public final class JSSpiderRuntime {
         setFunction("_http", httpBlock)
         setFunction("pdfh", pdfh)
         setFunction("pdfa", pdfa)
-        setFunction("pd", pd)
+        setFunction("pd", pdFunction)
         setFunction("joinUrl", join)
         setFunction("__localGet", localGet)
         setFunction("__localSet", localSet)
