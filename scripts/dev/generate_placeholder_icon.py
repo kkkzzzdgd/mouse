@@ -3,8 +3,11 @@
 The mark is a plain two-tone "mouse body" glyph on a dark gradient, rendered with 2x2
 supersampling so the edges stay smooth. Only the standard library is used.
 
+The script takes no arguments: it always writes the app icon inside the asset catalog, so a
+mistyped path can never overwrite an unrelated file.
+
 Usage:
-    python scripts/dev/generate_placeholder_icon.py Mouse/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+    python scripts/dev/generate_placeholder_icon.py
 """
 
 from __future__ import annotations
@@ -12,12 +15,17 @@ from __future__ import annotations
 import struct
 import sys
 import zlib
+from pathlib import Path
 
 SIZE = 1024
 BACKGROUND_TOP = (0x12, 0x14, 0x18)
 BACKGROUND_BOTTOM = (0x1E, 0x22, 0x30)
 BODY = (0xF5, 0xF5, 0xF7)
 WHEEL = (0x7C, 0x5C, 0xFF)
+
+# The script has one job, writing the app icon, so that is the only file it ever writes.
+REPOSITORY = Path(__file__).resolve().parents[2]
+ICON_PATH = REPOSITORY / "Mouse" / "Resources" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
 
 
 def rounded_rect_distance(x: float, y: float, half_w: float, half_h: float, radius: float) -> float:
@@ -62,11 +70,10 @@ def png_bytes() -> bytes:
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 1:
         sys.exit(__doc__)
-    with open(sys.argv[1], "wb") as handle:
-        handle.write(png_bytes())
-    print(f"wrote {sys.argv[1]}")
+    ICON_PATH.write_bytes(png_bytes())
+    print(f"wrote {ICON_PATH}")
 
 
 if __name__ == "__main__":

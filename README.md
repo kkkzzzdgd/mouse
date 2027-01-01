@@ -4,7 +4,7 @@ Mouse 是一款仅面向 iOS（iPhone + iPad）的原生影视聚合播放器：
 
 - **不内置任何内容源**：所有站点、直播与解析接口都来自用户自行添加的配置；本项目不分发任何影视内容。
 - 仅 iOS 17+，Swift + SwiftUI 原生实现，AGPL-3.0 开源，以自签 / 侧载方式分发。
-- 当前阶段：**M0 基建**（CI 流水线、工程骨架、四项可行性验证）。功能里程碑见 `docs/adr/`。
+- 当前阶段：**M1 核心平台**（订阅配置解析、站点协议、领域模型，全部可在 Windows / Linux 上单测）。功能里程碑见 `docs/adr/`。
 
 > 项目处于早期开发，尚不可日用。
 
@@ -12,6 +12,10 @@ Mouse 是一款仅面向 iOS（iPhone + iPad）的原生影视聚合播放器：
 
 ```
 Packages/MouseCore/   纯 Swift 核心：不依赖 Apple 框架，Windows / Linux / macOS / iOS 都能编译测试
+  MouseModels/          配置与内容领域模型（Site / VodConfig / VodItem / VodDetail…），宽容 JSON、请求头、Base64
+  MouseConfig/          订阅地址与载体解码（<pre>、Base64、2423 AES、;pk;）、RFC 3986 相对地址、多仓与 CMS 接口清单
+  MouseCms/             苹果 CMS 协议客户端：请求构造、JSON / XML 解析、分页与拼写的回退链
+  MouseSupport/         建构信息、脱敏、LRU 缓存
 Mouse/                iOS App 目标（组合根、资源、String Catalogs）
 MouseUITests/         XCUITest
 project.yml           XcodeGen 工程定义（Mouse.xcodeproj 由它生成，不入库）
