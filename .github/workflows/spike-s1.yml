@@ -114,7 +114,11 @@ jobs:
               libtool -static -o "/tmp/jdk-slices/$arch.a" "/tmp/jdk-slices/extract_$arch"/*.o
             fi
           done
-          lipo -create /tmp/jdk-slices/*.a -output "$LIB_PATH"
+          CLEAN_SLICES=()
+          for arch in arm64 x86_64; do
+            if [ -f "/tmp/jdk-slices/$arch.a" ]; then CLEAN_SLICES+=("/tmp/jdk-slices/$arch.a"); fi
+          done
+          lipo -create "${CLEAN_SLICES[@]}" -output "$LIB_PATH"
           lipo -info "$LIB_PATH"
           lipo -thin arm64 "$LIB_PATH" -output /tmp/jdk-slices/check.a && (ar -t /tmp/jdk-slices/check.a | grep 'java_md' || true)
 
