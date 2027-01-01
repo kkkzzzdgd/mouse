@@ -222,7 +222,9 @@ struct SnifferTests {
         var media: SniffedMedia?
 
         var summary: String {
-            "\(name) -> \(String(format: "%.3f", seconds))s \(media?.url ?? "none")"
+            let media = media
+            return
+                "\(name) -> \(String(format: "%.3f", seconds))s \(media?.url ?? "none") cookie=[\(media?.cookie ?? "")] referer=[\(media?.referer ?? "")] uaEmpty=\((media?.userAgent ?? "").isEmpty)"
         }
     }
 
@@ -248,6 +250,7 @@ struct SnifferTests {
         }
 
         let summary = outcomes.map(\.summary).joined(separator: "; ")
+        FileHandle.standardError.write(Data(("SNIFF-REPORT: " + summary + "\n").utf8))
         let hits = outcomes.filter { $0.media != nil && $0.seconds <= 2.0 }
         #expect(hits.count >= 2, "gate requires >=2/3 pages in 2s: \(summary)")
 
