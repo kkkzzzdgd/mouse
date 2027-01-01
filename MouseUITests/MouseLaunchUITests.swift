@@ -1,13 +1,17 @@
 import XCTest
 
 final class MouseLaunchUITests: XCTestCase {
+    @MainActor
     func testLaunchShowsBuildInformation() {
         let app = XCUIApplication()
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Mouse"].waitForExistence(timeout: 15), "the root screen must appear")
-        XCTAssertTrue(app.descendants(matching: .any)["build-info.version"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["build-info.commit"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["build-info.run"].exists)
+        let rootVisible = app.navigationBars["Mouse"].waitForExistence(timeout: 15)
+        XCTAssertTrue(rootVisible, "the root screen must appear")
+
+        for identifier in ["build-info.version", "build-info.commit", "build-info.run"] {
+            let exists = app.descendants(matching: .any)[identifier].exists
+            XCTAssertTrue(exists, "\(identifier) must be on the root screen")
+        }
     }
 }

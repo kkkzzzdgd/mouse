@@ -100,6 +100,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 -o swiftlint.zip \
-            https://github.com/realm/SwiftLint/releases/latest/download/portable_swiftlint.zip
+            https://github.com/realm/SwiftLint/releases/latest/download/swiftlint_linux_amd64.zip
           unzip -q swiftlint.zip -d swiftlint-bin
-          swiftlint-bin/swiftlint lint --strict --config .swiftlint.yml
+          swiftlint_bin="$(find swiftlint-bin -type f -name swiftlint | head -n 1)"
+          chmod +x "$swiftlint_bin"
+          "$swiftlint_bin" lint --strict --config .swiftlint.yml
