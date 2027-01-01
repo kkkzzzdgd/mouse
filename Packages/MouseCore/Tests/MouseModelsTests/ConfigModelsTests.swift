@@ -130,7 +130,8 @@ struct ConfigModelsTests {
         #expect(
             nst.sites == [
                 Site(
-                    key: SiteKey("nst_w1"), name: "甲", type: .spider, api: "csp_w1", ext: "https://x.example.test/1.js"),
+                    key: SiteKey("nst_w1"), name: "甲", type: .spider, api: "csp_w1",
+                    ext: "https://x.example.test/1.js"),
                 Site(key: SiteKey("nst_乙"), name: "乙", type: .spider, api: "csp_乙", ext: "./2.js"),
             ])
     }

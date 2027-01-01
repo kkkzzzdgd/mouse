@@ -94,8 +94,9 @@ enum CMSFixtures {
         <dd flag="qq"><![CDATA[正片$http://v2.example.test/1.m3u8]]></dd></dl><des><![CDATA[详情简介]]></des></last></video></list></rss>
         """
 
-    static let htmlError =
-        "<html><head><title>503 Service Temporarily Unavailable</title></head><body><center><h1>503 Service Temporarily Unavailable</h1></center></body></html>"
+    static let htmlError = """
+        <html><head><title>503 Service Temporarily Unavailable</title></head><body><center><h1>503 Service Temporarily Unavailable</h1></center></body></html>
+        """
 
     static func headers(_ values: [String: String]) -> HTTPHeaders {
         var headers = HTTPHeaders()

@@ -65,7 +65,9 @@ public struct URIReference: Sendable, Hashable {
     /// Host without userinfo, port and brackets, lower-cased; `nil` when there is no authority.
     public var host: String? {
         guard var authority else { return nil }
-        if let at = authority.lastIndex(of: "@") { authority = String(authority[authority.index(after: at)...]) }
+        if let atIndex = authority.lastIndex(of: "@") {
+            authority = String(authority[authority.index(after: atIndex)...])
+        }
         if authority.hasPrefix("["), let close = authority.firstIndex(of: "]") {
             return String(authority[authority.index(after: authority.startIndex)..<close]).lowercased()
         }

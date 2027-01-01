@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prints the name of the newest available iOS simulator of the given family ("iPhone" or "iPad").
-# Runner images change their device list often, so CI never hard-codes a simulator name.
+# Prints the UDID of the newest available iOS simulator of the given family ("iPhone" or "iPad").
+# Runner images change their device list often, so CI never hard-codes a simulator; the UDID is
+# used instead of the name because several devices can share a name across runtimes.
 set -euo pipefail
 
 family="${1:?usage: pick_simulator.sh <iPhone|iPad>}"
@@ -34,11 +35,11 @@ for runtime, entries in devices.items():
         name = entry["name"]
         if not name.startswith(family):
             continue
-        candidate = (key, name)
+        candidate = (key, name, entry["udid"])
         if best is None or candidate > best:
             best = candidate
 
 if best is None:
     sys.exit(f"no available {family} simulator on this runner")
-print(best[1])
+print(best[2])
 PY

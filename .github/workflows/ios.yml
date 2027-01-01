@@ -45,6 +45,15 @@ jobs:
           echo "iphone=$(scripts/ci/pick_simulator.sh iPhone)" >> "$GITHUB_OUTPUT"
           echo "ipad=$(scripts/ci/pick_simulator.sh iPad)" >> "$GITHUB_OUTPUT"
 
+      # Booting up front keeps the first XCUIApplication launch from racing a cold boot.
+      - name: Boot simulators
+        run: |
+          set -euo pipefail
+          for udid in "${{ steps.sims.outputs.iphone }}" "${{ steps.sims.outputs.ipad }}"; do
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+          done
+
       - name: Build (iPhone simulator)
         run: |
           set -euo pipefail
@@ -52,7 +61,7 @@ jobs:
             -project Mouse.xcodeproj \
             -scheme Mouse \
             -configuration Debug \
-            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.iphone }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone }}" \
             -derivedDataPath build/DerivedData \
             MOUSE_COMMIT="${GITHUB_SHA}" \
             MOUSE_BUILD_ID="${GITHUB_RUN_NUMBER}" \
@@ -64,7 +73,7 @@ jobs:
           xcodebuild test \
             -project Mouse.xcodeproj \
             -scheme Mouse \
-            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.iphone }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.iphone }}" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/iphone.xcresult \
             | xcbeautify
@@ -75,7 +84,7 @@ jobs:
           xcodebuild test \
             -project Mouse.xcodeproj \
             -scheme Mouse \
-            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.ipad }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sims.outputs.ipad }}" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/ipad.xcresult \
             | xcbeautify
