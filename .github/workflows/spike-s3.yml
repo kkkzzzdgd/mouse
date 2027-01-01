@@ -99,10 +99,8 @@ jobs:
           UDID="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(e["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for e in v if e["name"].startswith("iPhone")))')"
           echo "Simulator UDID: $UDID"
           xcrun simctl boot "$UDID" || true
-          scripts/ci_dummy=1
-          ../.. /dev/null 2>/dev/null || true
           ../../scripts/ci/boot_simulator.sh "$UDID"
-          SCHEME="$(xcodebuild -list -json -skipPackagePluginValidation -skipMacroValidation 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); schemes=d.get("workspace",d.get("project",{})).get("schemes",[]); print("MousePlayer-Package" if "MousePlayer-Package" in schemes else (next((s for s in schemes if "MousePlayer" in s and "Tests" not in s), schemes[0] if schemes else "MousePlayer")))')"
+          SCHEME="MousePlayer"
           echo "Using scheme: $SCHEME"
           set +e
           xcodebuild test \
