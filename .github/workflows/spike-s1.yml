@@ -104,10 +104,13 @@ jobs:
           # which we never use because we start the VM via JNI_CreateJavaVM from libjvm.a). Using libtool
           # directly on .a inputs avoids extracting .o members and overwriting same-named objects.
           LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
+          # Replace the staged libOpenJDK.a with a *filelist*-built archive (preserves all duplicate-named
+          # object members inside separate archives, unlike libtool merging plain .o basenames), or
+          # simpler: pass every original sub-archive via a response file and link with libtool -filelist.
           SUB_LIBS=$(find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' | LC_ALL=C sort)
-          rm -f "$LIB_PATH"
-          libtool -static -o "$LIB_PATH" $SUB_LIBS build/openjdk-work/support/libffi.a
-          lipo -info "$LIB_PATH"
+          find build/openjdk-work/mobile/build/iossim-aarch64-zero-release -path '*/static/lib*.a' -type f ! -name 'libjli.a' ! -name 'libjsig.a' > "$RUNNER_TEMP/static-libs.txt"
+          echo "$PWD/build/openjdk-work/support/libffi.a" >> "$RUNNER_TEMP/static-libs.txt"
+          echo "OTHER_LDFLAGS=$(sed 's/^/-Wl,-force_load,/' "$RUNNER_TEMP/static-libs.txt" | tr '\n' ' ') -Wl,-export_dynamic" > "$GITHUB_ENV"
 
       - name: Build for testing on iOS Simulator
         timeout-minutes: 20
