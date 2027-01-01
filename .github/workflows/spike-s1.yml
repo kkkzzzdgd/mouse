@@ -109,8 +109,12 @@ jobs:
             if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/orig_$arch.a" 2>/dev/null; then
               mkdir -p "/tmp/jdk-slices/extract_$arch"
               (cd "/tmp/jdk-slices/extract_$arch" && ar -x "/tmp/jdk-slices/orig_$arch.a")
-              ls "/tmp/jdk-slices/extract_$arch" | grep 'java_md' || true
-              rm -f "/tmp/jdk-slices/extract_$arch/java_md.o"
+              ls "/tmp/jdk-slices/extract_$arch" | grep -E 'java_md|main\.o|^java\.o' || true
+              # Drop libjli command-line launcher objects (we embed via JNI_CreateJavaVM in libjvm.a).
+              rm -f "/tmp/jdk-slices/extract_$arch/java_md.o" \
+                    "/tmp/jdk-slices/extract_$arch/java_md_common.o" \
+                    "/tmp/jdk-slices/extract_$arch/java_md_macosx.o" \
+                    "/tmp/jdk-slices/extract_$arch/java.o"
               libtool -static -o "/tmp/jdk-slices/$arch.a" "/tmp/jdk-slices/extract_$arch"/*.o
             fi
           done
@@ -162,7 +166,7 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
-            OTHER_LDFLAGS="-Wl,-export_dynamic" \
+            OTHER_LDFLAGS="-Wl,-all_load -Wl,-export_dynamic" \
             > "$RUNNER_TEMP/s1-build.log" 2>&1
           BUILD_EXIT=$?
           set -e
