@@ -27,6 +27,10 @@ private struct Measurement {
     }
 }
 
+private func report(_ line: String) {
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+}
+
 @Suite("Player spike S3")
 struct PlayerSpikeTests {
     private var origin: String {
@@ -75,7 +79,7 @@ struct PlayerSpikeTests {
         try await Task.sleep(nanoseconds: 2_500_000_000)
         let snapshot = engine.snapshot()
         engine.stop()
-        print(
+        report(
             "SPIKE-S3 proxy+AVPlayer state=\(snapshot.state) pos=\(snapshot.position) duration=\(snapshot.duration) upstreamRequests=\(proxy.upstreamLog.count)"
         )
         #expect(snapshot.duration > 3)
@@ -101,7 +105,7 @@ struct PlayerSpikeTests {
         try await Task.sleep(nanoseconds: 4_000_000_000)
         let snapshot = engine.snapshot()
         engine.stop()
-        print(
+        report(
             "SPIKE-S3 proxy+AVPlayer HLS: state=\(snapshot.state) pos=\(snapshot.position) duration=\(snapshot.duration) upstreamRequests=\(proxy.upstreamLog.count)"
         )
         #expect(snapshot.duration > 6)
@@ -128,7 +132,7 @@ struct PlayerSpikeTests {
         let seekMs = Measurement.ms(clock.now - seekStart)
         try await Task.sleep(nanoseconds: 300_000_000)
         let afterSeek = box.current
-        print(
+        report(
             "SPIKE-S3 AVPlayer MP4: ready=\(readyMs)ms state=\(playing.state) posBeforeSeek=\(playing.position) posAfterSeek=\(afterSeek.position) seek=\(seekMs)ms dur=\(afterSeek.duration)"
         )
         #expect(playing.duration > 4)
@@ -139,7 +143,7 @@ struct PlayerSpikeTests {
         try await hevc.load(PlaybackItem(url: origin + "/hdr.hevc.mp4"))
         try await Task.sleep(nanoseconds: 2_500_000_000)
         let hevcSnap = hevc.snapshot()
-        print(
+        report(
             "SPIKE-S3 AVPlayer HEVC-HDR: state=\(hevcSnap.state) pos=\(hevcSnap.position) size=\(hevcSnap.videoWidth)x\(hevcSnap.videoHeight) dur=\(hevcSnap.duration)"
         )
         #expect(hevcSnap.duration > 0 || hevcSnap.state == .playing || hevcSnap.state == .ready)
@@ -169,7 +173,7 @@ struct PlayerSpikeTests {
         try await Task.sleep(nanoseconds: 600_000_000)
         let afterSeek = box.current
         let seekMs = Measurement.ms(clock.now - seekStart)
-        print(
+        report(
             "SPIKE-S3 mpv MP4: load=\(loadMs)ms state=\(playing.state) posBeforeSeek=\(playing.position) posAfterSeek=\(afterSeek.position) dur=\(afterSeek.duration) seekTotal=\(seekMs)ms"
         )
         #expect(playing.duration > 4)
@@ -186,7 +190,7 @@ struct PlayerSpikeTests {
         hls.play()
         try await Task.sleep(nanoseconds: 3_000_000_000)
         let hlsSnap = hlsBox.current
-        print("SPIKE-S3 mpv HLS: state=\(hlsSnap.state) pos=\(hlsSnap.position) dur=\(hlsSnap.duration)")
+        report("SPIKE-S3 mpv HLS: state=\(hlsSnap.state) pos=\(hlsSnap.position) dur=\(hlsSnap.duration)")
         #expect(hlsSnap.duration > 6)
         hls.stop()
     }
@@ -199,7 +203,7 @@ struct PlayerSpikeTests {
         hevc.play()
         try await Task.sleep(nanoseconds: 2_500_000_000)
         let hevcSnap = hevc.snapshot()
-        print(
+        report(
             "SPIKE-S3 mpv HEVC-HDR: state=\(hevcSnap.state) pos=\(hevcSnap.position) size=\(hevcSnap.videoWidth)x\(hevcSnap.videoHeight) dur=\(hevcSnap.duration)"
         )
         #expect(hevcSnap.duration > 0)
@@ -210,7 +214,7 @@ struct PlayerSpikeTests {
         mkv.play()
         try await Task.sleep(nanoseconds: 2_500_000_000)
         let mkvSnap = mkv.snapshot()
-        print(
+        report(
             "SPIKE-S3 mpv MKV+ASS: state=\(mkvSnap.state) subtitleTracks=\(mkvSnap.subtitleTracks) audioTracks=\(mkvSnap.audioTracks) duration=\(mkvSnap.duration)"
         )
         #expect(mkvSnap.duration > 0)
@@ -223,7 +227,7 @@ struct PlayerSpikeTests {
         try await Task.sleep(nanoseconds: 5_000_000_000)
         let after = rssMB()
         let hdSnap = hd.snapshot()
-        print(
+        report(
             "SPIKE-S3 mpv 1080p60: pos=\(hdSnap.position) dur=\(hdSnap.duration) rssBeforeMB=\(String(format: "%.1f", before)) rssAfterMB=\(String(format: "%.1f", after)) deltaMB=\(String(format: "%.1f", after - before))"
         )
         hd.stop()

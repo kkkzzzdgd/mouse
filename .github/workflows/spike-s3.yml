@@ -8,8 +8,6 @@ name: Spike S3 (Player)
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["spike/s3-player"]
 
 permissions:
   contents: read
@@ -118,7 +116,7 @@ jobs:
             -scheme "MousePlayer" \
             -destination "platform=iOS Simulator,id=$UDID" \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/s3-xcodebuild.log" | grep -E "SPIKE-S3|Test Case|passed|failed|error:|Testing failed" | tail -n 80
+            2>&1 | tee "$RUNNER_TEMP/s3-xcodebuild.log" | tail -n 120
           XCODE_EXIT="${PIPESTATUS[0]}"
           set -e
           echo "XCODE_TEST_EXIT=$XCODE_EXIT"
