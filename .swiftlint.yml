@@ -1,0 +1,53 @@
+# SwiftLint. Formatting is owned by swift-format (`.swift-format`); SwiftLint only lints.
+included:
+  - Packages
+  - Mouse
+  - MouseUITests
+excluded:
+  - .build
+  - "**/.build"
+  - build
+  - DerivedData
+disabled_rules: []
+opt_in_rules:
+  - closure_spacing
+  - contains_over_first_not_nil
+  - empty_count
+  - fatal_error_message
+  - implicit_return
+  - override_in_extension
+  - redundant_nil_coalescing
+  - sorted_imports
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - vertical_whitespace_closing_braces
+  - yoda_condition
+analyzer_rules: []
+line_length:
+  warning: 120
+  error: 200
+file_length:
+  warning: 500
+  error: 1000
+type_body_length:
+  warning: 400
+reporter: "github-actions-logging"
+custom_rules:
+  core_is_platform_agnostic:
+    name: "MouseCore is platform-agnostic"
+    regex: '^\s*(@testable\s+)?import\s+(UIKit|SwiftUI|AppKit|WebKit|AVFoundation|AVKit|JavaScriptCore|CoreGraphics|Metal|Network|Security)\b'
+    included: "Packages/MouseCore/Sources/.*\\.swift"
+    message: "MouseCore must not import Apple platform frameworks; it is built and tested on Windows and Linux."
+    severity: error
+  no_print_debugging:
+    name: "No print() debugging"
+    regex: '^\s*print\('
+    included: ".*\\.swift"
+    message: "Use the structured logger instead of print()."
+    severity: warning
+  no_force_try_in_sources:
+    name: "No try! in production sources"
+    regex: '\btry!'
+    included: "(Mouse|Packages/.*/Sources)/.*\\.swift"
+    message: "Handle the error or use `try?` with an explicit fallback; tests may use try!."
+    severity: error

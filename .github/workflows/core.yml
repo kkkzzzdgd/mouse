@@ -1,0 +1,83 @@
+name: Core
+
+# MouseCore must build and pass its tests on every platform it touches: Windows and Linux for the
+# local development loop, macOS as the stand-in for iOS. Formatting and linting run once.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: swift test · ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu
+            os: ubuntu-latest
+            install-swift: true
+          - name: Windows
+            os: windows-latest
+            install-swift: true
+          - name: macOS
+            os: macos-latest
+            install-swift: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select latest stable Xcode
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode: latest-stable
+
+      - name: Install Swift
+        if: matrix.install-swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4.4"
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Cache SwiftPM build directory
+        uses: actions/cache@v6
+        with:
+          path: Packages/MouseCore/.build
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('Packages/MouseCore/Package.swift') }}
+
+      - name: Test
+        shell: bash
+        run: swift test --package-path Packages/MouseCore --parallel
+
+  lint:
+    name: Format & lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4.4"
+
+      - name: swift-format
+        run: swift-format lint --strict --configuration .swift-format --recursive Packages Mouse MouseUITests
+
+      - name: SwiftLint
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o swiftlint.zip \
+            https://github.com/realm/SwiftLint/releases/latest/download/portable_swiftlint.zip
+          unzip -q swiftlint.zip -d swiftlint-bin
+          swiftlint-bin/swiftlint lint --strict --config .swiftlint.yml

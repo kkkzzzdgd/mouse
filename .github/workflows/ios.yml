@@ -1,0 +1,89 @@
+name: iOS
+
+# Builds the app and runs the UI tests on the iPhone and iPad simulators. The Xcode project is
+# generated from project.yml on every run; nothing derived is committed.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & UI tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode: latest-stable
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick simulators
+        id: sims
+        run: |
+          echo "iphone=$(scripts/ci/pick_simulator.sh iPhone)" >> "$GITHUB_OUTPUT"
+          echo "ipad=$(scripts/ci/pick_simulator.sh iPad)" >> "$GITHUB_OUTPUT"
+
+      - name: Build (iPhone simulator)
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Mouse.xcodeproj \
+            -scheme Mouse \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.iphone }}" \
+            -derivedDataPath build/DerivedData \
+            MOUSE_COMMIT="${GITHUB_SHA}" \
+            MOUSE_BUILD_ID="${GITHUB_RUN_NUMBER}" \
+            | xcbeautify
+
+      - name: UI tests (iPhone)
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project Mouse.xcodeproj \
+            -scheme Mouse \
+            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.iphone }}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/iphone.xcresult \
+            | xcbeautify
+
+      - name: UI tests (iPad)
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project Mouse.xcodeproj \
+            -scheme Mouse \
+            -destination "platform=iOS Simulator,name=${{ steps.sims.outputs.ipad }}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/ipad.xcresult \
+            | xcbeautify
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-xcresults
+          path: build/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
