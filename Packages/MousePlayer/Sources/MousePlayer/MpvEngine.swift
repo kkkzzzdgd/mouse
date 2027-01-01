@@ -56,8 +56,7 @@ public final class MpvEngine: PlaybackEngine {
                 break
             }
         }
-        let paused = mpv_get_property_int64(handle, "pause", MPV_FORMAT_FLAG)
-        if paused == 1, cachedState == .playing { cachedState = .paused }
+        if readProperty("pause") == "yes", cachedState == .playing { cachedState = .paused }
         emit()
     }
 
@@ -78,11 +77,8 @@ public final class MpvEngine: PlaybackEngine {
             _ = mpv_set_property_string(handle, "http-header-fields", value)
         }
 
-        let code = item.url.withCString { urlCString -> Int32 in
-            var argv: [UnsafePointer<CChar>?] = ["loadfile", urlCString, nil]
-            return argv.withUnsafeMutableBufferPointer { buffer in
-                mpv_command(handle, buffer.baseAddress)
-            }
+        let code: Int32 = withArrayOfCStrings(["loadfile", item.url]) { argv in
+            mpv_command(handle, argv)
         }
         if code < 0 {
             cachedState = .failed("loadfile failed (\(code))")
@@ -109,12 +105,8 @@ public final class MpvEngine: PlaybackEngine {
 
     public func seek(to seconds: TimeInterval) async {
         guard let handle else { return }
-        let command = "seek"
-        _ = "\(seconds)".withCString { target in
-            var argv: [UnsafePointer<CChar>?] = [command, target, "absolute", "exact", nil]
-            return argv.withUnsafeMutableBufferPointer { buffer in
-                mpv_command(handle, buffer.baseAddress)
-            }
+        _ = withArrayOfCStrings(["seek", "\(seconds)", "absolute", "exact"]) { argv in
+            mpv_command(handle, argv)
         }
         emit()
     }
@@ -152,16 +144,29 @@ public final class MpvEngine: PlaybackEngine {
     }
 
     private func trackNames(type: String) -> [String] {
-        guard let handle, let count = propertyDouble("track-list/count"), count > 0 else { return [] }
+        guard handle != nil, let count = propertyDouble("track-list/count"), count > 0 else { return [] }
         var names: [String] = []
         for index in 0..<Int(count) {
-            if let trackType = readProperty("track-list/\(index)/type"), trackType == type,
-                let title = readProperty("track-list/\(index)/title"), !title.isEmpty
-            {
-                names.append(title)
+            if readProperty("track-list/\(index)/type") == type {
+                let title = readProperty("track-list/\(index)/title") ?? ""
+                let lang = readProperty("track-list/\(index)/lang") ?? ""
+                if !title.isEmpty {
+                    names.append(title)
+                } else if !lang.isEmpty {
+                    names.append("\(type):\(lang)")
+                } else {
+                    names.append("\(type)#\(index + 1)")
+                }
             }
         }
         return names
+    }
+
+    private func withArrayOfCStrings<R>(_ strings: [String], _ body: ([UnsafePointer<CChar>?]) -> R) -> R {
+        var buffers: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) }
+        buffers.append(nil)
+        defer { for pointer in buffers { free(pointer) } }
+        return body(buffers.map { UnsafePointer<CChar>($0) })
     }
 
     private func readProperty(_ path: String) -> String? {
