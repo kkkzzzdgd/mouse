@@ -100,14 +100,19 @@ jobs:
           rm -rf Packages/MouseSpiderJVM/Vendor
           mkdir -p Packages/MouseSpiderJVM/Vendor
           cp -R build/openjdk/OpenJDK.xcframework Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework
-          # libjli archive packs BOTH generic Unix java_md.o and macOS java_md_macosx.o. With -all_load
-          # both get pulled in (10 duplicate JVMInit symbols). Drop generic java_md.o from the staged copy.
+          # libOpenJDK.a is a fat (arm64 + x86_64) archive and libjli packs BOTH generic Unix java_md.o
+          # and macOS java_md_macosx.o (10 duplicate symbols with -all_load). Thin each slice with lipo,
+          # drop java_md.o via ar, then recombine into a fat archive again.
           LIB_PATH="$(find Packages/MouseSpiderJVM/Vendor/OpenJDK.xcframework -name 'libOpenJDK.a' | head -n 1)"
-          if ar -t "$LIB_PATH" | grep -qx 'java_md.o'; then
-            ar -d "$LIB_PATH" java_md.o
-            echo "Removed duplicate java_md.o from staged libOpenJDK.a"
-          fi
-          ar -t "$LIB_PATH" | grep 'java_md' || true
+          mkdir -p /tmp/jdk-slices
+          for arch in arm64 x86_64; do
+            if lipo -thin "$arch" "$LIB_PATH" -output "/tmp/jdk-slices/$arch.a" 2>/dev/null; then
+              ar -d "/tmp/jdk-slices/$arch.a" java_md.o
+            fi
+          done
+          lipo -create /tmp/jdk-slices/*.a -output "$LIB_PATH"
+          lipo -info "$LIB_PATH"
+          lipo -thin arm64 "$LIB_PATH" -output /tmp/jdk-slices/check.a && (ar -t /tmp/jdk-slices/check.a | grep 'java_md' || true)
 
       - name: Build for testing on iOS Simulator
         timeout-minutes: 20
