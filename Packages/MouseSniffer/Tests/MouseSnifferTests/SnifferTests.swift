@@ -155,70 +155,28 @@ struct SnifferTests {
     static func routes(hlsJS: String) -> (String) -> LocalFixtureServer.Response {
         { path in
             switch path {
-            case "/page-hls":
-                return LocalFixtureServer.Response(
-                    body: Data(
-                        """
-                        <!doctype html><html><head><meta charset="utf-8"></head><body>
-                        <video id="v" controls playsinline></video>
-                        <script src="/hls.min.js"></script>
-                        <script>
-                          document.cookie = "session=hls_cookie_42; path=/";
-                          var video = document.getElementById('v');
-                          if (Hls.isSupported()) {
-                            var hls = new Hls();
-                            hls.loadSource('/media/hls.m3u8');
-                            hls.attachMedia(video);
-                            hls.on(Hls.Events.MANIFEST_PARSED, function () { video.play().catch(function(){}); });
-                          } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                            video.src = '/media/hls.m3u8';
-                          }
-                        </script></body></html>
-                        """.utf8))
+            case "/page-hls": return LocalFixtureServer.Response(body: Data(hlsPageHTML.utf8))
             case "/hls.min.js":
                 return LocalFixtureServer.Response(contentType: "application/javascript", body: Data(hlsJS.utf8))
-            case "/page-video":
-                return LocalFixtureServer.Response(
-                    body: Data(
-                        """
-                        <!doctype html><html><body>
-                        <video id="v" controls playsinline></video>
-                        <script>
-                          document.cookie = "session=video_cookie_99; path=/";
-                          setTimeout(function () {
-                            var v = document.getElementById('v');
-                            v.src = '/media/direct.mp4';
-                            v.load();
-                          }, 120);
-                        </script></body></html>
-                        """.utf8))
+            case "/page-video": return LocalFixtureServer.Response(body: Data(videoPageHTML.utf8))
             case "/page-iframe":
                 return LocalFixtureServer.Response(
                     body: Data(
-                        """
-                        <!doctype html><html><body>
-                        <iframe src="/inner" style="width:400px;height:200px;border:0"></iframe>
-                        </body></html>
-                        """.utf8))
+                        #"<!doctype html><html><body><iframe src="/inner" style="width:400px;height:200px;border:0"></iframe></body></html>"#
+                            .utf8))
             case "/inner":
                 return LocalFixtureServer.Response(
                     body: Data(
                         """
-                        <!doctype html><html><body>
-                        <video id="v" controls playsinline></video>
+                        <!doctype html><html><body><video id="v" controls playsinline></video>
                         <script>
-                          setTimeout(function () {
-                            var v = document.getElementById('v');
-                            v.src = '/media/inner.m3u8';
-                            v.load();
-                          }, 80);
+                          setTimeout(function () { var v = document.getElementById('v'); v.src = '/media/inner.m3u8'; v.load(); }, 80);
                         </script></body></html>
                         """.utf8))
             case "/media/hls.m3u8":
-                let playlist = "#EXTM3U\n#EXTINF:4,\n/media/seg0.ts\n"
                 return LocalFixtureServer.Response(
                     contentType: "application/vnd.apple.mpegurl",
-                    body: Data(playlist.utf8),
+                    body: Data("#EXTM3U\n#EXTINF:4,\n/media/seg0.ts\n".utf8),
                     extraHeaders: ["Set-Cookie": "media=hls_set_cookie; Path=/"])
             case "/media/inner.m3u8":
                 return LocalFixtureServer.Response(
@@ -232,17 +190,47 @@ struct SnifferTests {
         }
     }
 
+    private static let hlsPageHTML = """
+        <!doctype html><html><head><meta charset="utf-8"></head><body>
+        <video id="v" controls playsinline></video>
+        <script src="/hls.min.js"></script>
+        <script>
+          document.cookie = "session=hls_cookie_42; path=/";
+          var video = document.getElementById('v');
+          if (Hls.isSupported()) {
+            var hls = new Hls();
+            hls.loadSource('/media/hls.m3u8');
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, function () { video.play().catch(function(){}); });
+          } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = '/media/hls.m3u8';
+          }
+        </script></body></html>
+        """
+
+    private static let videoPageHTML = """
+        <!doctype html><html><body><video id="v" controls playsinline></video>
+        <script>
+          document.cookie = "session=video_cookie_99; path=/";
+          setTimeout(function () { var v = document.getElementById('v'); v.src = '/media/direct.mp4'; v.load(); }, 120);
+        </script></body></html>
+        """
+
+    private struct Outcome {
+        var name: String
+        var seconds: Double
+        var media: SniffedMedia?
+
+        var summary: String {
+            "\(name) -> \(String(format: "%.3f", seconds))s \(media?.url ?? "none")"
+        }
+    }
+
     @MainActor
     @Test("Spike gate: >=2/3 of three fixture pages yield a playable URL (with headers and cookies) in <=2s")
     func sniffThreeFixtures() async throws {
         let hls = try Self.hlsSource()
         let server = try LocalFixtureServer(routes: Self.routes(hlsJS: hls))
-
-        struct Outcome {
-            var name: String
-            var seconds: Double
-            var media: SniffedMedia?
-        }
         var outcomes: [Outcome] = []
         let clock = ContinuousClock()
 
@@ -259,17 +247,16 @@ struct SnifferTests {
             sniffer.stop()
         }
 
-        for outcome in outcomes {
-            let urlString = outcome.media?.url ?? "none"
-            print("SNIFF-FIXTURE \(outcome.name) -> \(String(format: "%.3f", outcome.seconds))s \(urlString)")
-        }
+        let summary = outcomes.map(\.summary).joined(separator: "; ")
         let hits = outcomes.filter { $0.media != nil && $0.seconds <= 2.0 }
-        #expect(hits.count >= 2, "gate requires at least 2 of 3 pages in 2s; got \(outcomes.map(\.name))")
+        #expect(hits.count >= 2, "gate requires >=2/3 pages in 2s: \(summary)")
 
-        // What did we capture about headers / cookies / referer on the pages that hit?
+        // Headers / cookies / referer are what the player needs to fetch the playlist.
         let hitMedia = outcomes.compactMap(\.media)
-        #expect(hitMedia.contains { $0.url.contains("m3u8") || $0.url.contains(".mp4") })
-        #expect(hitMedia.contains { !$0.cookie.isEmpty || !$0.requestHeaders.isEmpty || !$0.referer.isEmpty })
+        #expect(hitMedia.contains { $0.url.contains("m3u8") || $0.url.contains(".mp4") }, "got: \(summary)")
+        #expect(
+            hitMedia.contains { !$0.cookie.isEmpty || !$0.requestHeaders.isEmpty || !$0.referer.isEmpty },
+            "no referer/cookie captured: \(summary)")
     }
 
     @Test("Header matching and ad rejection")

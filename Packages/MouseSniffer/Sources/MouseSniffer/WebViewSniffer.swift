@@ -84,18 +84,16 @@ public final class WebViewSniffer: NSObject {
 }
 
 extension WebViewSniffer: WKScriptMessageHandler {
-    nonisolated public func userContentController(
+    public func userContentController(
         _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
     ) {
         guard message.name == SniffInjection.scriptMessageName, let body = message.body as? [String: Any] else {
             return
         }
-        Task { @MainActor in
-            guard let candidate = SniffedMedia(message: body) else { return }
-            self.candidates.append(candidate)
-            if self.matcher.matches(candidate) {
-                self.finish(with: candidate)
-            }
+        guard let candidate = SniffedMedia(message: body) else { return }
+        candidates.append(candidate)
+        if matcher.matches(candidate) {
+            finish(with: candidate)
         }
     }
 }
