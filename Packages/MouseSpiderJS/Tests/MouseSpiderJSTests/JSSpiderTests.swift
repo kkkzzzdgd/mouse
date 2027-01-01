@@ -38,79 +38,133 @@ final class FixtureHTTP: @unchecked Sendable {
     }
 }
 
+private let catalogHTML = """
+    <html><body>
+    <div class="nav"><a href="/c/1">电影</a><a href="/c/2">剧集</a></div>
+    <div class="list">
+      <div class="item"><a href="/v/101.html"><span class="title">流浪地球</span><img class="pic" data-original="p101.jpg"></a></div>
+      <div class="item"><a href="/v/102.html"><span class="title">三体</span><img class="pic" data-original="p102.jpg"></a></div>
+    </div>
+    </body></html>
+    """
+
+private let detailHTML = """
+    <html><body><h1 class="vod-title">流浪地球</h1>
+    <div class="episodes">
+      <a href="/play/101/1.m3u8">第1集</a>
+      <a href="/play/101/2.m3u8">第2集</a>
+    </div></body></html>
+    """
+
+private let catalogSpider = #"""
+    var HOST = 'https://spider.test';
+    function homeContent() {
+        var html = req(HOST + '/catalog.html').content;
+        var items = pdfa(html, 'div.list .item');
+        var list = [];
+        for (var i = 0; i < items.length; i++) {
+            list.push({
+                vod_id: pdfh(items[i], 'a&&href').replace(/^.*\/v\//, '').replace(/\.html$/, ''),
+                vod_name: pdfh(items[i], '.title&&Text'),
+                vod_pic: pd(items[i], 'img&&data-original', HOST + '/img/')
+            });
+        }
+        var categories = [];
+        var cats = pdfa(html, '.nav a');
+        for (var j = 0; j < cats.length; j++) {
+            categories.push({ type_id: j + 1, type_name: pdfh(cats[j], 'a&&Text') });
+        }
+        return JSON.stringify({ class: categories, list: list });
+    }
+    function detailContent(ids) {
+        var id = String(ids).split(',')[0];
+        var html = req(HOST + '/v/' + id + '.html').content;
+        var plays = pdfa(html, '.episodes a');
+        var urls = [];
+        for (var i = 0; i < plays.length; i++) {
+            urls.push(pdfh(plays[i], 'a&&Text') + '$' + pd(plays[i], 'a&&href', HOST));
+        }
+        return JSON.stringify({
+            list: [{ vod_id: id, vod_name: pdfh(html, '.vod-title&&Text'), vod_play_from: '线路一', vod_play_url: urls.join('#') }]
+        });
+    }
+    function playerContent(flag, id) { return JSON.stringify({ url: id }); }
+    """#
+
+private let signedSpider = #"""
+    var HOST = 'https://signed.test';
+    var KEY = CryptoJS.enc.Utf8.parse('1234567890abcdef');
+    var IV = CryptoJS.enc.Utf8.parse('abcdef1234567890');
+
+    function smokeCrypto() {
+        var md5 = CryptoJS.MD5('hello').toString();
+        var payload = JSON.stringify({ id: 42, name: '星战' });
+        var encrypted = CryptoJS.AES.encrypt(payload, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString();
+        var decrypted = CryptoJS.AES.decrypt(encrypted, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString(CryptoJS.enc.Utf8);
+        return md5 === '5d41402abc4b2a76b9719d911017c592' && decrypted === payload;
+    }
+
+    function playerContent(keyword) {
+        var token = CryptoJS.AES.encrypt('mouse:' + keyword, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString();
+        var sign = CryptoJS.MD5(keyword + ':salt').toString();
+        var res = req(HOST + '/api/search?token=' + encodeURIComponent(token) + '&sign=' + sign, { headers: { 'X-Client': 'mouse-spike' } });
+        var data = JSON.parse(res.content);
+        return JSON.stringify({ url: data.play_url, ok: smokeCrypto(), code: res.code, sign: sign });
+    }
+    """#
+
+private let postSpider = #"""
+    var HOST = 'https://post.test';
+    function searchContent(key) {
+        var token = local.get('token');
+        if (!token) {
+            var login = req(HOST + '/login', { method: 'post', data: { user: 'mouse', pass: 'spike' } });
+            token = JSON.parse(login.content).token;
+            local.set('token', token);
+        }
+        var res = req(HOST + '/search', { method: 'post', headers: { 'X-Token': token }, data: { wd: key } });
+        var items = pdfa(res.content, 'ul.results li');
+        var list = [];
+        for (var i = 0; i < items.length; i++) {
+            list.push({
+                vod_name: pdfh(items[i], 'a&&Text'),
+                vod_id: pd(items[i], 'a&&href', HOST),
+                score: parseFloat(pdfh(items[i], '.score&&Text') || '0')
+            });
+        }
+        return JSON.stringify({ list: list, token: token });
+    }
+    function storedToken() { return local.get('token'); }
+    """#
+
+private let postResultsHTML = """
+    <ul class="results">
+      <li><a href="/v/9">星战</a><span class="score">8.8</span></li>
+      <li><a href="/v/10">星际穿越</a><span class="score">9.4</span></li>
+    </ul>
+    """
+
+private func parseObject(_ value: JSValue) throws -> [String: Any] {
+    let text = try #require(value.toString())
+    let object = try JSONSerialization.jsonObject(with: Data(text.utf8))
+    return try #require(object as? [String: Any])
+}
+
+private func loadCryptoJS() throws -> String {
+    let url = try #require(
+        Bundle.module.url(forResource: "crypto-js.min", withExtension: "js", subdirectory: "Fixtures"))
+    return try String(contentsOf: url, encoding: .utf8)
+}
+
 @Suite("JS spider host")
 struct JSSpiderTests {
-    private static let catalogHTML = """
-        <html><body>
-        <div class="nav"><a href="/c/1">电影</a><a href="/c/2">剧集</a></div>
-        <div class="list">
-          <div class="item"><a href="/v/101.html"><span class="title">流浪地球</span><img class="pic" data-original="p101.jpg"></a></div>
-          <div class="item"><a href="/v/102.html"><span class="title">三体</span><img class="pic" data-original="p102.jpg"></a></div>
-        </div>
-        </body></html>
-        """
-
-    private static let detailHTML = """
-        <html><body><h1 class="vod-title">流浪地球</h1>
-        <div class="episodes">
-          <a href="/play/101/1.m3u8">第1集</a>
-          <a href="/play/101/2.m3u8">第2集</a>
-        </div></body></html>
-        """
-
-    private func parseObject(_ value: JSValue) throws -> [String: Any] {
-        let text = try #require(value.toString())
-        let object = try JSONSerialization.jsonObject(with: Data(text.utf8))
-        return try #require(object as? [String: Any])
-    }
-
-    private func loadCryptoJS() throws -> String {
-        let url = try #require(
-            Bundle.module.url(forResource: "crypto-js.min", withExtension: "js", subdirectory: "Fixtures"))
-        return try String(contentsOf: url, encoding: .utf8)
-    }
-
     @Test("HTML spider: list via pdfa/pdfh, detail via pd with relative URL join, playable result under 2s")
     func htmlCatalogSpider() throws {
-        let script = #"""
-            var HOST = 'https://spider.test';
-            function homeContent() {
-                var html = req(HOST + '/catalog.html').content;
-                var items = pdfa(html, 'div.list .item');
-                var list = [];
-                for (var i = 0; i < items.length; i++) {
-                    list.push({
-                        vod_id: pdfh(items[i], 'a&&href').replace(/^.*\/v\//, '').replace(/\.html$/, ''),
-                        vod_name: pdfh(items[i], '.title&&Text'),
-                        vod_pic: pd(items[i], 'img&&data-original', HOST + '/img/')
-                    });
-                }
-                var categories = [];
-                var cats = pdfa(html, '.nav a');
-                for (var j = 0; j < cats.length; j++) {
-                    categories.push({ type_id: j + 1, type_name: pdfh(cats[j], 'a&&Text') });
-                }
-                return JSON.stringify({ class: categories, list: list });
-            }
-            function detailContent(ids) {
-                var id = String(ids).split(',')[0];
-                var html = req(HOST + '/v/' + id + '.html').content;
-                var plays = pdfa(html, '.episodes a');
-                var urls = [];
-                for (var i = 0; i < plays.length; i++) {
-                    urls.push(pdfh(plays[i], 'a&&Text') + '$' + pd(plays[i], 'a&&href', HOST));
-                }
-                return JSON.stringify({
-                    list: [{ vod_id: id, vod_name: pdfh(html, '.vod-title&&Text'), vod_play_from: '线路一', vod_play_url: urls.join('#') }]
-                });
-            }
-            function playerContent(flag, id) { return JSON.stringify({ url: id }); }
-            """#
         let fixture = FixtureHTTP { request in
             let path = URLComponents(string: request.url)?.path ?? ""
             switch path {
-            case "/catalog.html": return JSHTTPResponse(status: 200, body: Data(Self.catalogHTML.utf8))
-            case "/v/101.html": return JSHTTPResponse(status: 200, body: Data(Self.detailHTML.utf8))
+            case "/catalog.html": return JSHTTPResponse(status: 200, body: Data(catalogHTML.utf8))
+            case "/v/101.html": return JSHTTPResponse(status: 200, body: Data(detailHTML.utf8))
             default: return JSHTTPResponse(status: 404)
             }
         }
@@ -118,7 +172,7 @@ struct JSSpiderTests {
         let clock = ContinuousClock()
         let start = clock.now
 
-        try runtime.evaluate(script, source: "html_catalog.js")
+        try runtime.evaluate(catalogSpider, source: "html_catalog.js")
         let home = try parseObject(try runtime.call("homeContent"))
         let detail = try parseObject(try runtime.call("detailContent", ["101"]))
         let playValue = try runtime.call("playerContent", ["线路一", "https://spider.test/play/101/2.m3u8"])
@@ -148,28 +202,7 @@ struct JSSpiderTests {
 
     @Test("Signed API spider: CryptoJS MD5 and AES, GET with query and headers, playable result under 2s")
     func signedAPISpider() throws {
-        let script = #"""
-            var HOST = 'https://signed.test';
-            var KEY = CryptoJS.enc.Utf8.parse('1234567890abcdef');
-            var IV = CryptoJS.enc.Utf8.parse('abcdef1234567890');
-
-            function smokeCrypto() {
-                var md5 = CryptoJS.MD5('hello').toString();
-                var payload = JSON.stringify({ id: 42, name: '星战' });
-                var encrypted = CryptoJS.AES.encrypt(payload, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString();
-                var decrypted = CryptoJS.AES.decrypt(encrypted, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString(CryptoJS.enc.Utf8);
-                return md5 === '5d41402abc4b2a76b9719d911017c592' && decrypted === payload;
-            }
-
-            function playerContent(keyword) {
-                var token = CryptoJS.AES.encrypt('mouse:' + keyword, KEY, { iv: IV, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }).toString();
-                var sign = CryptoJS.MD5(keyword + ':salt').toString();
-                var res = req(HOST + '/api/search?token=' + encodeURIComponent(token) + '&sign=' + sign, { headers: { 'X-Client': 'mouse-spike' } });
-                var data = JSON.parse(res.content);
-                return JSON.stringify({ url: data.play_url, ok: smokeCrypto(), code: res.code, sign: sign });
-            }
-            """#
-        let fixture = FixtureHTTP { request in
+        let fixture = FixtureHTTP { _ in
             JSHTTPResponse(status: 200, body: Data(#"{"play_url":"https://cdn.signed.test/play/star.m3u8"}"#.utf8))
         }
         let runtime = JSSpiderRuntime(siteKey: "signed", http: { try fixture.handle($0) })
@@ -177,7 +210,7 @@ struct JSSpiderTests {
         let start = clock.now
 
         try runtime.evaluate(try loadCryptoJS(), source: "crypto-js.min.js")
-        try runtime.evaluate(script, source: "crypto_sign.js")
+        try runtime.evaluate(signedSpider, source: "crypto_sign.js")
         let result = try parseObject(try runtime.call("playerContent", ["星战"]))
         let elapsed = start.duration(to: clock.now)
 
@@ -185,7 +218,6 @@ struct JSSpiderTests {
         #expect(result["ok"] as? Bool == true, "CryptoJS MD5/AES known answers must hold")
         #expect(result["code"] as? Int == 200)
         #expect((result["sign"] as? String)?.count == 32)
-
         let call = try #require(fixture.calls.first)
         #expect(call.headers["X-Client"] == "mouse-spike")
         let query = try #require(URLComponents(string: call.url)?.queryItems)
@@ -196,40 +228,11 @@ struct JSSpiderTests {
 
     @Test("POST spider: JSON bodies, headers, local token cache and HTML results, under 2s")
     func localPostSpider() throws {
-        let script = #"""
-            var HOST = 'https://post.test';
-            function searchContent(key) {
-                var token = local.get('token');
-                if (!token) {
-                    var login = req(HOST + '/login', { method: 'post', data: { user: 'mouse', pass: 'spike' } });
-                    token = JSON.parse(login.content).token;
-                    local.set('token', token);
-                }
-                var res = req(HOST + '/search', { method: 'post', headers: { 'X-Token': token }, data: { wd: key } });
-                var items = pdfa(res.content, 'ul.results li');
-                var list = [];
-                for (var i = 0; i < items.length; i++) {
-                    list.push({
-                        vod_name: pdfh(items[i], 'a&&Text'),
-                        vod_id: pd(items[i], 'a&&href', HOST),
-                        score: parseFloat(pdfh(items[i], '.score&&Text') || '0')
-                    });
-                }
-                return JSON.stringify({ list: list, token: token });
-            }
-            function storedToken() { return local.get('token'); }
-            """#
-        let resultsHTML = """
-            <ul class="results">
-              <li><a href="/v/9">星战</a><span class="score">8.8</span></li>
-              <li><a href="/v/10">星际穿越</a><span class="score">9.4</span></li>
-            </ul>
-            """
         let fixture = FixtureHTTP { request in
             let path = URLComponents(string: request.url)?.path ?? ""
             switch path {
             case "/login": return JSHTTPResponse(status: 200, body: Data(#"{"token":"tok-777"}"#.utf8))
-            case "/search": return JSHTTPResponse(status: 200, body: Data(resultsHTML.utf8))
+            case "/search": return JSHTTPResponse(status: 200, body: Data(postResultsHTML.utf8))
             default: return JSHTTPResponse(status: 404)
             }
         }
@@ -237,7 +240,7 @@ struct JSSpiderTests {
         let clock = ContinuousClock()
         let start = clock.now
 
-        try runtime.evaluate(script, source: "local_post.js")
+        try runtime.evaluate(postSpider, source: "local_post.js")
         let first = try parseObject(try runtime.call("searchContent", ["星战"]))
         let second = try parseObject(try runtime.call("searchContent", ["星际"]))
         let elapsed = start.duration(to: clock.now)
@@ -259,9 +262,9 @@ struct JSSpiderTests {
         #expect(try runtime.call("storedToken").toString() == "tok-777")
         #expect(elapsed < .seconds(2))
 
-        // The local store is passed in and out, so a fresh runtime starts with the saved token.
+        // The local store is passed in, so a fresh runtime starts with the saved token.
         let restored = JSSpiderRuntime(siteKey: "post", storage: ["token": "tok-777"], http: { try fixture.handle($0) })
-        try restored.evaluate(script, source: "local_post.js")
+        try restored.evaluate(postSpider, source: "local_post.js")
         #expect(try restored.call("storedToken").toString() == "tok-777")
     }
 }

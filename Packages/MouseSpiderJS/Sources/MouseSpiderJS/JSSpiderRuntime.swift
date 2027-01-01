@@ -93,7 +93,8 @@ public final class JSSpiderRuntime {
         pendingException = nil
         let value = context.evaluateScript(script, withSourceURL: URL(string: source))
         if let exception = takeException() { throw JSSpiderError.exception(exception) }
-        return value ?? JSValue(undefinedIn: context)
+        if let value { return value }
+        return JSValue(undefinedIn: context)
     }
 
     /// Calls a global function with string or value arguments.
@@ -105,7 +106,8 @@ public final class JSSpiderRuntime {
         pendingException = nil
         let value = target.call(withArguments: arguments)
         if let exception = takeException() { throw JSSpiderError.exception(exception) }
-        return value ?? JSValue(undefinedIn: context)
+        if let value { return value }
+        return JSValue(undefinedIn: context)
     }
 
     private func takeException() -> String? {
@@ -153,22 +155,22 @@ public final class JSSpiderRuntime {
             self?.storage.removeValue(forKey: key)
         }
 
-        set("__log", log)
-        set("__b64encode", encode)
-        set("__b64decode", decode)
-        set("_http", httpBlock)
-        set("pdfh", pdfh)
-        set("pdfa", pdfa)
-        set("pd", pd)
-        set("joinUrl", join)
-        set("__localGet", localGet)
-        set("__localSet", localSet)
-        set("__localDelete", localDelete)
+        setFunction("__log", log)
+        setFunction("__b64encode", encode)
+        setFunction("__b64decode", decode)
+        setFunction("_http", httpBlock)
+        setFunction("pdfh", pdfh)
+        setFunction("pdfa", pdfa)
+        setFunction("pd", pd)
+        setFunction("joinUrl", join)
+        setFunction("__localGet", localGet)
+        setFunction("__localSet", localSet)
+        setFunction("__localDelete", localDelete)
     }
 
     /// Exposes a `@convention(block)` closure as a global JavaScript function.
-    private func set(_ name: String, _ block: AnyObject) {
-        context.setObject(block, forKeyedSubscript: name as NSString)
+    private func setFunction<T>(_ name: String, _ block: T) {
+        context.setObject(unsafeBitCast(block, to: AnyObject.self), forKeyedSubscript: name as NSString)
     }
 
     // MARK: - HTTP bridge
@@ -198,9 +200,7 @@ public final class JSSpiderRuntime {
         guard options.isObject else { return request }
         if let method = string(options, "method") { request.method = method.uppercased() }
         if let timeout = number(options, "timeout"), timeout > 0 { request.timeout = timeout }
-        if let headers = options.forProperty("headers"), headers.isObject,
-            let dictionary = headers.toDictionary() as? [AnyHashable: Any]
-        {
+        if let headers = options.forProperty("headers"), headers.isObject, let dictionary = headers.toDictionary() {
             for (name, value) in dictionary where !(value is [Any]) && !(value is [AnyHashable: Any]) {
                 request.headers[String(describing: name)] = String(describing: value)
             }
@@ -233,7 +233,7 @@ public final class JSSpiderRuntime {
     }
 
     private func appendingQuery(to url: String, params: JSValue) -> String? {
-        guard let dictionary = params.toDictionary() as? [AnyHashable: Any], !dictionary.isEmpty,
+        guard let dictionary = params.toDictionary(), !dictionary.isEmpty,
             var components = URLComponents(string: url)
         else { return nil }
         let items = dictionary.map { key, value in
@@ -243,10 +243,18 @@ public final class JSSpiderRuntime {
         return components.url?.absoluteString
     }
 
+    /// A fresh JavaScript object; `fatalError` would mean the context is already gone.
+    private func newObject() -> JSValue {
+        guard let object = JSValue(newObjectIn: context) else {
+            fatalError("cannot create a JavaScript object in the current context")
+        }
+        return object
+    }
+
     private func responseObject(_ response: JSHTTPResponse) -> JSValue {
-        let object = JSValue(newObjectIn: context) ?? JSValue(undefinedIn: context)
+        let object = newObject()
         object.setObject(response.status, forKeyedSubscript: "code" as NSString)
-        let headers = JSValue(newObjectIn: context) ?? JSValue(undefinedIn: context)
+        let headers = newObject()
         for header in response.headers {
             headers.setObject(header.value, forKeyedSubscript: header.name as NSString)
         }
@@ -256,10 +264,9 @@ public final class JSSpiderRuntime {
     }
 
     private func errorObject(_ message: String) -> JSValue {
-        let object = JSValue(newObjectIn: context) ?? JSValue(undefinedIn: context)
+        let object = newObject()
         object.setObject("", forKeyedSubscript: "code" as NSString)
-        object.setObject(
-            JSValue(newObjectIn: context) ?? JSValue(undefinedIn: context), forKeyedSubscript: "headers" as NSString)
+        object.setObject(newObject(), forKeyedSubscript: "headers" as NSString)
         object.setObject("", forKeyedSubscript: "content" as NSString)
         object.setObject(message, forKeyedSubscript: "error" as NSString)
         return object

@@ -141,53 +141,105 @@ public final class HTMLNode {
 /// doctypes and entities. It does not build a fully spec-compliant tree.
 public enum HTMLParser {
     public static func parse(_ html: String) -> HTMLNode {
+        var reader = Reader(html)
+        return reader.parse()
+    }
+
+    private struct Reader {
+        let chars: [Character]
+        let count: Int
         let root = HTMLNode(name: "#document")
-        var stack: [HTMLNode] = [root]
-        let chars = Array(html)
-        let count = chars.count
+        var stack: [HTMLNode]
         var index = 0
 
-        func starts(with literal: String, at position: Int) -> Bool {
-            var cursor = position
-            for character in literal {
-                guard cursor < count, chars[cursor] == character else { return false }
-                cursor += 1
-            }
-            return true
+        init(_ html: String) {
+            chars = Array(html)
+            count = chars.count
+            stack = [root]
         }
 
-        func startsCaseInsensitive(with literal: String, at position: Int) -> Bool {
-            var cursor = position
-            for character in literal {
-                guard cursor < count, String(chars[cursor]).lowercased() == String(character).lowercased() else {
-                    return false
-                }
-                cursor += 1
-            }
-            return true
-        }
-
-        func skipPast(_ marker: String) {
+        mutating func parse() -> HTMLNode {
             while index < count {
-                if starts(with: marker, at: index) {
-                    index += marker.count
-                    return
+                guard chars[index] == "<" else {
+                    consumeText()
+                    continue
                 }
+                consumeMarkup()
+            }
+            return root
+        }
+
+        private mutating func consumeText() {
+            let start = index
+            while index < count, chars[index] != "<" { index += 1 }
+            appendText(String(chars[start..<index]))
+        }
+
+        private mutating func consumeMarkup() {
+            if starts(with: "<!--", at: index) {
+                index += 4
+                skipPast("-->")
+            } else if starts(with: "<![CDATA[", at: index) {
+                consumeCDATA()
+            } else if starts(with: "<!", at: index) || starts(with: "<?", at: index) {
+                index += 2
+                skipPast(">")
+            } else if starts(with: "</", at: index) {
+                consumeCloseTag()
+            } else if index + 1 < count, chars[index + 1].isLetter {
+                consumeOpenTag()
+            } else {
+                appendText("<")
                 index += 1
             }
         }
 
-        func appendText(_ text: String) {
-            guard let current = stack.last, !text.isEmpty else { return }
-            let decoded = HTMLNode.decodeEntities(text)
-            if case .text(let existing)? = current.children.last {
-                current.children[current.children.count - 1] = .text(existing + decoded)
-            } else {
-                current.children.append(.text(decoded))
+        private mutating func consumeCDATA() {
+            index += 9
+            let start = index
+            while index < count, !starts(with: "]]>", at: index) { index += 1 }
+            appendText(String(chars[start..<index]))
+            skipPast("]]>")
+        }
+
+        private mutating func consumeCloseTag() {
+            index += 2
+            let name = readName()
+            skipPast(">")
+            if let position = stack.lastIndex(where: { $0.name == name }), position > 0 {
+                stack.removeSubrange(position...)
             }
         }
 
-        func readName() -> String {
+        private mutating func consumeOpenTag() {
+            index += 1
+            let name = readName()
+            let parsed = parseAttributes()
+            let node = HTMLNode(name: name, attributes: parsed.attributes)
+            while stack.count > 1, Self.closes(top: stack[stack.count - 1].name, opened: name) {
+                stack.removeLast()
+            }
+            let parent = stack[stack.count - 1]
+            parent.children.append(.element(node))
+            node.parent = parent
+            if parsed.selfClosing || HTMLNode.voidElements.contains(name) { return }
+            if name == "script" || name == "style" {
+                consumeRawText(for: node, name: name)
+            } else {
+                stack.append(node)
+            }
+        }
+
+        private mutating func consumeRawText(for node: HTMLNode, name: String) {
+            let closing = "</" + name
+            let start = index
+            while index < count, !startsCaseInsensitive(with: closing, at: index) { index += 1 }
+            let raw = String(chars[start..<index])
+            if !raw.isEmpty { node.children.append(.text(raw)) }
+            skipPast(">")
+        }
+
+        private mutating func readName() -> String {
             var name = ""
             while index < count, chars[index].isHTMLNameCharacter {
                 name.append(chars[index])
@@ -196,11 +248,11 @@ public enum HTMLParser {
             return name.lowercased()
         }
 
-        func parseAttributes() -> (attributes: [(name: String, value: String)], selfClosing: Bool) {
+        private mutating func parseAttributes() -> (attributes: [(name: String, value: String)], selfClosing: Bool) {
             var attributes: [(name: String, value: String)] = []
             var selfClosing = false
             while index < count {
-                while index < count, chars[index].isHTMLSpace { index += 1 }
+                skipSpaces()
                 guard index < count else { break }
                 if chars[index] == ">" {
                     index += 1
@@ -215,119 +267,109 @@ public enum HTMLParser {
                     index += 1
                     continue
                 }
-                var name = ""
-                while index < count, !chars[index].isHTMLSpace, chars[index] != "=", chars[index] != ">",
-                    !(chars[index] == "/" && index + 1 < count && chars[index + 1] == ">")
-                {
-                    name.append(chars[index])
-                    index += 1
-                }
-                guard !name.isEmpty else {
-                    index += 1
-                    continue
-                }
-                while index < count, chars[index].isHTMLSpace { index += 1 }
-                var value = ""
-                if index < count, chars[index] == "=" {
-                    index += 1
-                    while index < count, chars[index].isHTMLSpace { index += 1 }
-                    if index < count, chars[index] == "\"" || chars[index] == "'" {
-                        let quote = chars[index]
-                        index += 1
-                        let start = index
-                        while index < count, chars[index] != quote { index += 1 }
-                        value = String(chars[start..<index])
-                        if index < count { index += 1 }
-                    } else {
-                        let start = index
-                        while index < count, !chars[index].isHTMLSpace, chars[index] != ">" { index += 1 }
-                        value = String(chars[start..<index])
-                    }
-                }
-                attributes.append((name.lowercased(), HTMLNode.decodeEntities(value)))
+                if let attribute = parseAttribute() { attributes.append(attribute) }
             }
             return (attributes, selfClosing)
         }
 
-        while index < count {
-            guard chars[index] == "<" else {
-                let start = index
-                while index < count, chars[index] != "<" { index += 1 }
-                appendText(String(chars[start..<index]))
-                continue
-            }
-            if starts(with: "<!--", at: index) {
-                index += 4
-                skipPast("-->")
-                continue
-            }
-            if starts(with: "<![CDATA[", at: index) {
-                index += 9
-                let start = index
-                while index < count, !starts(with: "]]>", at: index) { index += 1 }
-                appendText(String(chars[start..<index]))
-                skipPast("]]>")
-                continue
-            }
-            if starts(with: "<!", at: index) || starts(with: "<?", at: index) {
-                index += 2
-                skipPast(">")
-                continue
-            }
-            if starts(with: "</", at: index) {
-                index += 2
-                let name = readName()
-                skipPast(">")
-                if let position = stack.lastIndex(where: { $0.name == name }), position > 0 {
-                    stack.removeSubrange(position...)
-                }
-                continue
-            }
-            if index + 1 < count, chars[index + 1].isLetter {
+        private mutating func parseAttribute() -> (name: String, value: String)? {
+            var name = ""
+            while index < count, !chars[index].isHTMLSpace, chars[index] != "=", chars[index] != ">",
+                !(chars[index] == "/" && index + 1 < count && chars[index + 1] == ">")
+            {
+                name.append(chars[index])
                 index += 1
-                let name = readName()
-                let parsed = parseAttributes()
-                let node = HTMLNode(name: name, attributes: parsed.attributes)
-                while stack.count > 1, Self.closes(top: stack[stack.count - 1].name, opened: name) {
-                    stack.removeLast()
-                }
-                let parent = stack[stack.count - 1]
-                parent.children.append(.element(node))
-                node.parent = parent
-                if parsed.selfClosing || HTMLNode.voidElements.contains(name) { continue }
-                if name == "script" || name == "style" {
-                    let closing = "</" + name
-                    let start = index
-                    while index < count, !startsCaseInsensitive(with: closing, at: index) { index += 1 }
-                    let raw = String(chars[start..<index])
-                    if !raw.isEmpty { node.children.append(.text(raw)) }
-                    skipPast(">")
-                    continue
-                }
-                stack.append(node)
-                continue
             }
-            appendText("<")
-            index += 1
+            guard !name.isEmpty else {
+                index += 1
+                return nil
+            }
+            skipSpaces()
+            var value = ""
+            if index < count, chars[index] == "=" {
+                index += 1
+                skipSpaces()
+                value = readAttributeValue()
+            }
+            return (name.lowercased(), HTMLNode.decodeEntities(value))
         }
-        return root
-    }
 
-    /// Whether `opened` implies closing the current top element of this name.
-    private static func closes(top: String, opened: String) -> Bool {
-        switch opened {
-        case "li": return top == "li"
-        case "dt", "dd": return top == "dt" || top == "dd"
-        case "option": return top == "option"
-        case "td", "th": return top == "td" || top == "th"
-        case "tr": return top == "tr" || top == "td" || top == "th"
-        case "p": return top == "p"
-        case "div", "ul", "ol", "table", "section", "article", "header", "footer", "nav", "form", "blockquote", "pre",
-            "h1", "h2",
-            "h3", "h4", "h5", "h6":
-            return top == "p"
-        default:
-            return false
+        private mutating func readAttributeValue() -> String {
+            guard index < count else { return "" }
+            let quote = chars[index]
+            if quote == "\"" || quote == "'" {
+                index += 1
+                let start = index
+                while index < count, chars[index] != quote { index += 1 }
+                let value = String(chars[start..<index])
+                if index < count { index += 1 }
+                return value
+            }
+            let start = index
+            while index < count, !chars[index].isHTMLSpace, chars[index] != ">" { index += 1 }
+            return String(chars[start..<index])
+        }
+
+        private mutating func skipSpaces() {
+            while index < count, chars[index].isHTMLSpace { index += 1 }
+        }
+
+        private mutating func appendText(_ text: String) {
+            guard let current = stack.last, !text.isEmpty else { return }
+            let decoded = HTMLNode.decodeEntities(text)
+            if case .text(let existing)? = current.children.last {
+                current.children[current.children.count - 1] = .text(existing + decoded)
+            } else {
+                current.children.append(.text(decoded))
+            }
+        }
+
+        private func starts(with literal: String, at position: Int) -> Bool {
+            var cursor = position
+            for character in literal {
+                guard cursor < count, chars[cursor] == character else { return false }
+                cursor += 1
+            }
+            return true
+        }
+
+        private func startsCaseInsensitive(with literal: String, at position: Int) -> Bool {
+            var cursor = position
+            for character in literal {
+                guard cursor < count, String(chars[cursor]).lowercased() == String(character).lowercased() else {
+                    return false
+                }
+                cursor += 1
+            }
+            return true
+        }
+
+        private mutating func skipPast(_ marker: String) {
+            while index < count {
+                if starts(with: marker, at: index) {
+                    index += marker.count
+                    return
+                }
+                index += 1
+            }
+        }
+
+        /// Whether `opened` implies closing the current top element of this name.
+        private static func closes(top: String, opened: String) -> Bool {
+            switch opened {
+            case "li": return top == "li"
+            case "dt", "dd": return top == "dt" || top == "dd"
+            case "option": return top == "option"
+            case "td", "th": return top == "td" || top == "th"
+            case "tr": return top == "tr" || top == "td" || top == "th"
+            case "p": return top == "p"
+            case "div", "ul", "ol", "table", "section", "article", "header", "footer", "nav", "form", "blockquote",
+                "pre", "h1", "h2",
+                "h3", "h4", "h5", "h6":
+                return top == "p"
+            default:
+                return false
+            }
         }
     }
 }
