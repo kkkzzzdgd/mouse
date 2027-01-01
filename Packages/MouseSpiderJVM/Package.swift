@@ -2,28 +2,20 @@
 import PackageDescription
 
 // MouseSpiderJVM runs JAR spiders on an embedded OpenJDK Mobile Zero VM.
-// `OpenJDK.xcframework` and the `runtime/` tree are build artifacts produced by
-// scripts/ci/build_openjdk_ios.sh and placed under Vendor/ by CI (not committed to git).
+// JNI headers are staged into Sources/CMouseJVM/include by CI, and the JVM static
+// sub-archives are linked by CI's linker flags (`-force_load` on each original `.a`)
+// so no same-named object members are lost and no command-line launcher (libjli) conflicts arise.
 let package = Package(
     name: "MouseSpiderJVM",
     platforms: [.iOS(.v16), .macOS(.v14)],
     targets: [
         .target(
             name: "CMouseJVM",
-            dependencies: ["OpenJDK"],
             publicHeadersPath: "include",
-            cSettings: [
-                .headerSearchPath("include")
-            ],
             linkerSettings: [
                 .linkedLibrary("c++"),
                 .linkedLibrary("z"),
-                .unsafeFlags(["-Xlinker", "-all_load"]),
             ]
-        ),
-        .binaryTarget(
-            name: "OpenJDK",
-            path: "Vendor/OpenJDK.xcframework"
         ),
         .target(
             name: "MouseSpiderJVM",
