@@ -142,17 +142,15 @@ public final class MpvEngine: PlaybackEngine {
     private func trackNames(type: String) -> [String] {
         guard handle != nil, let count = propertyDouble("track-list/count"), count > 0 else { return [] }
         var names: [String] = []
-        for index in 0..<Int(count) {
-            if readProperty("track-list/\(index)/type") == type {
-                let title = readProperty("track-list/\(index)/title") ?? ""
-                let lang = readProperty("track-list/\(index)/lang") ?? ""
-                if !title.isEmpty {
-                    names.append(title)
-                } else if !lang.isEmpty {
-                    names.append("\(type):\(lang)")
-                } else {
-                    names.append("\(type)#\(index + 1)")
-                }
+        for index in 0..<Int(count) where readProperty("track-list/\(index)/type") == type {
+            let title = readProperty("track-list/\(index)/title") ?? ""
+            let lang = readProperty("track-list/\(index)/lang") ?? ""
+            if !title.isEmpty {
+                names.append(title)
+            } else if !lang.isEmpty {
+                names.append("\(type):\(lang)")
+            } else {
+                names.append("\(type)#\(index + 1)")
             }
         }
         return names

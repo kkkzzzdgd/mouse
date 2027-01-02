@@ -60,49 +60,53 @@ public struct DanmakuTrack: Sendable, Hashable {
 
 /// Parses danmaku colors in all forms found in the wild:
 /// decimal int, `#RGB` / `#RRGGBB` / `#AARRGGBB` / `0x...`, signed/unsigned 32-bit ARGB, and `rgb(...)`.
+private func colorFromInt64(_ value: Int64, zeroAsNull: Bool) -> Int? {
+    if value == 0 { return zeroAsNull ? nil : 0 }
+    if value > 0, value <= 0xFF_FFFF { return Int(value) }
+    let unsigned = UInt64(bitPattern: value) & 0xFFFF_FFFF
+    if value < 0 {
+        guard value >= Int64(Int32.min) else { return nil }
+        let alpha = (unsigned >> 24) & 0xFF
+        if alpha == 0 && zeroAsNull { return nil }
+        let rgb = unsigned & 0xFF_FFFF
+        return (rgb == 0 && zeroAsNull) ? nil : Int(rgb)
+    }
+    guard value <= 0xFFFF_FFFF else { return nil }
+    let alpha = (unsigned >> 24) & 0xFF
+    if alpha == 0 && zeroAsNull { return nil }
+    let rgb = unsigned & 0xFF_FFFF
+    return (rgb == 0 && zeroAsNull) ? nil : Int(rgb)
+}
+
 public func parseDanmakuColor(_ raw: String?, zeroAsNull: Bool = true) -> Int? {
     guard let raw else { return nil }
     let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.count <= 48 else { return nil }
 
     func fromInt(_ value: Int64) -> Int? {
-        if value == 0 { return zeroAsNull ? nil : 0 }
-        if value > 0, value <= 0xFF_FFFF { return Int(value) }
-        let unsigned = UInt64(bitPattern: value) & 0xFFFF_FFFF
-        if value < 0 {
-            guard value >= Int64(Int32.min) else { return nil }
-            let alpha = (unsigned >> 24) & 0xFF
-            if alpha == 0 && zeroAsNull { return nil }
-            let rgb = unsigned & 0xFF_FFFF
-            return (rgb == 0 && zeroAsNull) ? nil : Int(rgb)
-        }
-        guard value <= 0xFFFF_FFFF else { return nil }
-        let alpha = (unsigned >> 24) & 0xFF
-        if alpha == 0 && zeroAsNull { return nil }
-        let rgb = unsigned & 0xFF_FFFF
-        return (rgb == 0 && zeroAsNull) ? nil : Int(rgb)
+        colorFromInt64(value, zeroAsNull: zeroAsNull)
     }
 
     if let number = Int64(text) { return fromInt(number) }
 
     if text.hasPrefix("#") {
         let hex = String(text.dropFirst())
-        if hex.count == 3, let r = Int(hex.prefix(1), radix: 16),
-            let g = Int(hex.dropFirst(1).prefix(1), radix: 16), let b = Int(hex.suffix(1), radix: 16)
+        if hex.count == 3, let red = Int(hex.prefix(1), radix: 16),
+            let green = Int(hex.dropFirst(1).prefix(1), radix: 16), let blue = Int(hex.suffix(1), radix: 16)
         {
             // CSS-style #f00 expands each nibble (`f` -> `ff` = 15*17 = 255).
-            return fromInt(Int64(((r * 17) << 16) | ((g * 17) << 8) | (b * 17)))
+            return fromInt(Int64(((red * 17) << 16) | ((green * 17) << 8) | (blue * 17)))
         }
-        if hex.count == 6 || hex.count == 8, let v = Int64(hex, radix: 16) {
-            return fromInt(v)
+        if hex.count == 6 || hex.count == 8, let hexValue = Int64(hex, radix: 16) {
+            return fromInt(hexValue)
         }
         return nil
     }
 
     if text.lowercased().hasPrefix("0x") {
         let hex = String(text.dropFirst(2))
-        guard !hex.isEmpty, hex.count <= 8, let v = Int64(hex, radix: 16) else { return nil }
-        return fromInt(v)
+        guard !hex.isEmpty, hex.count <= 8, let hexValue = Int64(hex, radix: 16) else { return nil }
+        return fromInt(hexValue)
     }
 
     let lower = text.lowercased()
@@ -114,10 +118,10 @@ public func parseDanmakuColor(_ raw: String?, zeroAsNull: Bool = true) -> Int? {
             Int($0.trimmingCharacters(in: .whitespaces))
         }
         guard parts.count >= 3 else { return nil }
-        let r = min(255, max(0, parts[0]))
-        let g = min(255, max(0, parts[1]))
-        let b = min(255, max(0, parts[2]))
-        return fromInt(Int64((r << 16) | (g << 8) | b))
+        let red = min(255, max(0, parts[0]))
+        let green = min(255, max(0, parts[1]))
+        let blue = min(255, max(0, parts[2]))
+        return fromInt(Int64((red << 16) | (green << 8) | blue))
     }
 
     if let hex = Int64(text, radix: 16), text.contains(where: { $0.isLetter }) {
@@ -134,10 +138,10 @@ public enum DanmakuParser {
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func makeItem(p: String, m: String) -> DanmakuItem? {
-        let text = cleanText(m)
+    private static func makeItem(param: String, body: String) -> DanmakuItem? {
+        let text = cleanText(body)
         guard !text.isEmpty else { return nil }
-        let fields = p.components(separatedBy: ",")
+        let fields = param.components(separatedBy: ",")
         guard fields.count >= 3, let seconds = Double(fields[0]), seconds.isFinite, seconds >= 0 else { return nil }
         let mode = DanmakuMode.from(raw: fields[1])
         // 8-field dandanplay format puts font size in index 2 and color in index 3.
@@ -178,26 +182,26 @@ public enum DanmakuParser {
 
     private static func parseDictionaries(_ list: [[String: Any]]) -> [DanmakuItem] {
         list.compactMap { entry in
-            let p: String? = (entry["p"] as? String) ?? (entry["p"] as? NSNumber)?.stringValue
-            let m: String? = (entry["m"] as? String) ?? (entry["m"] as? NSNumber)?.stringValue
-            guard let p, let m else { return nil }
-            return makeItem(p: p, m: m)
+            let param: String? = (entry["p"] as? String) ?? (entry["p"] as? NSNumber)?.stringValue
+            let body: String? = (entry["m"] as? String) ?? (entry["m"] as? NSNumber)?.stringValue
+            guard let param, let body else { return nil }
+            return makeItem(param: param, body: body)
         }
     }
 
     public static func parseXML(_ xml: String) -> DanmakuTrack {
         var items: [DanmakuItem] = []
-        let ns = xml as NSString
+        let nsXml = xml as NSString
         let pattern = #"<d\b[^>]*\bp=(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)</d>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
             return DanmakuTrack(items: [])
         }
-        for match in regex.matches(in: xml, range: NSRange(location: 0, length: ns.length)) {
-            let p =
+        for match in regex.matches(in: xml, range: NSRange(location: 0, length: nsXml.length)) {
+            let param =
                 match.range(at: 1).location != NSNotFound
-                ? ns.substring(with: match.range(at: 1)) : ns.substring(with: match.range(at: 2))
-            let rawM = ns.substring(with: match.range(at: 3))
-            if let item = makeItem(p: p, m: decodeEntities(rawM)) {
+                ? nsXml.substring(with: match.range(at: 1)) : nsXml.substring(with: match.range(at: 2))
+            let rawM = nsXml.substring(with: match.range(at: 3))
+            if let item = makeItem(param: param, body: decodeEntities(rawM)) {
                 items.append(item)
             }
         }

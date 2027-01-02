@@ -7,7 +7,8 @@ struct SubtitleParserTests {
     @Test("SRT with BOM, CRLF, tags and commas parses and answers activeCues")
     func srt() {
         let text =
-            "\u{FEFF}1\r\n00:00:01,500 --> 00:00:04,200\r\n<i>Hello</i>, world!\r\n\r\n2\r\n00:00:05,000 --> 00:00:06,000\r\n第二行\r\n换行\\n不对，普通换行\r\n"
+            "\u{FEFF}1\r\n00:00:01,500 --> 00:00:04,200\r\n<i>Hello</i>, world!\r\n\r\n"
+            + "2\r\n00:00:05,000 --> 00:00:06,000\r\n第二行\r\n换行\\n不对，普通换行\r\n"
         let track = SubtitleParser.parse(text: text, fileName: "sub.srt")
         #expect(track.format == .srt)
         #expect(track.cues.count == 2)
