@@ -36,4 +36,4 @@ The options that were rejected and why.
 | 0007 | [Spike S4: JavaScriptCore hosts CatVod-style JS spiders](0007-spike-s4-javascriptcore.md) | accepted (go) |
 | 0008 | [Spike S2: WKWebView JS-hook sniffing](0008-spike-s2-wkwebview-sniffer.md) | accepted (conditional go) |
 | 0009 | [Spike S3: AVPlayer + libmpv dual kernels, KSPlayer rejected](0009-spike-s3-dual-player-kernels.md) | accepted (go) |
-| 0007 | [Spike S4: JavaScriptCore hosts CatVod-style JS spiders](0007-spike-s4-javascriptcore.md) | accepted (go) |
+| 0010 | [Spike S1: embedded OpenJDK Mobile Zero for JAR spiders](0010-spike-s1-embedded-jvm.md) | accepted (no-go; JS + rules + companion bridge) |
