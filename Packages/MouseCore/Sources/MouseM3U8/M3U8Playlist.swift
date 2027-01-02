@@ -197,10 +197,13 @@ public enum M3U8Parser {
                 // Media-level tags (PLAYLIST-TYPE, MEDIA-SEQUENCE, PROGRAM-DATE-TIME) and other tags.
                 globalTags.append(line)
             } else {
+                var tags = pendingTags
+                let safeTitle = title.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " ")
+                tags.insert("#EXTINF:\(formatDuration(duration)),\(safeTitle)", at: 0)
                 segments.append(
-                    M3U8Parser.makeMediaSegment(
-                        baseURL: baseURL, uri: line, tags: pendingTags,
-                        info: (discontinuity, duration, title)))
+                    M3U8Segment(
+                        uri: line, absoluteURI: absoluteURL(base: baseURL, uri: line),
+                        duration: duration, title: title, tags: tags, discontinuityBefore: discontinuity))
                 pendingTags = []
                 duration = 0
                 title = ""
@@ -210,17 +213,6 @@ public enum M3U8Parser {
         return M3U8Playlist(
             baseURL: baseURL, isMultiVariant: false, variants: [], segments: segments,
             targetDuration: targetDuration, hasEndList: hasEndList)
-    }
-
-    fileprivate static func makeMediaSegment(
-        baseURL: String, uri: String, tags: [String], info: (discontinuity: Bool, duration: Double, title: String)
-    ) -> M3U8Segment {
-        var tags = tags
-        let safeTitle = info.title.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " ")
-        tags.insert("#EXTINF:\(formatDuration(info.duration)),\(safeTitle)", at: 0)
-        return M3U8Segment(
-            uri: uri, absoluteURI: absoluteURL(base: baseURL, uri: uri), duration: info.duration, title: info.title,
-            tags: tags, discontinuityBefore: info.discontinuity)
     }
 
     static func durationValue(_ line: String) -> Double? {

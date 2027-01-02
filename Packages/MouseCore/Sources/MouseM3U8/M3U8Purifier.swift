@@ -280,9 +280,10 @@ public struct M3U8Purifier: Sendable {
 
         for index in 1..<(blocks.count - 1) {
             let hit = evaluateBreak(
-                blocks[index], before: blocks[index - 1], after: blocks[index + 1],
-                runs: (runs[index - 1], runs[index], runs[index + 1]),
-                context: (segments, uriCounts, totalDuration, fingerprints))
+                blocks[index], neighbors: (blocks[index - 1], blocks[index + 1]),
+                runs: (left: runs[index - 1], middle: runs[index], right: runs[index + 1]),
+                context: BreakContext(
+                    all: segments, uriCounts: uriCounts, totalDuration: totalDuration, repeats: fingerprints))
             guard !hit.indices.isEmpty else { continue }
             remove.formUnion(hit.indices)
             reasons.insert(hit.reason)
@@ -294,11 +295,20 @@ public struct M3U8Purifier: Sendable {
         block.map { "\($0.absoluteURI)|\($0.duration)" }.joined(separator: ";")
     }
 
+    private struct BreakContext {
+        let all: [M3U8Segment]
+        let uriCounts: [String: Int]
+        let totalDuration: Double
+        let repeats: [String: Int]
+    }
+
     private func evaluateBreak(
-        _ block: [M3U8Segment], before: [M3U8Segment], after: [M3U8Segment],
+        _ block: [M3U8Segment], neighbors: (before: [M3U8Segment], after: [M3U8Segment]),
         runs: (left: SeriesRun?, middle: SeriesRun?, right: SeriesRun?),
-        context: (all: [M3U8Segment], uriCounts: [String: Int], totalDuration: Double, repeats: [String: Int])
+        context: BreakContext
     ) -> (indices: Set<Int>, reason: String) {
+        let before = neighbors.before
+        let after = neighbors.after
         let duration = block.reduce(0.0) { $0 + $1.duration }
         guard !block.isEmpty, before.count >= 2, after.count >= 2,
             duration <= 90, duration * 5 <= context.totalDuration

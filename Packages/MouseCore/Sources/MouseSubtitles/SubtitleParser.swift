@@ -204,8 +204,7 @@ public enum SubtitleParser {
     // MARK: - ASS
 
     static func parseASS(_ text: String) -> (cues: [SubtitleCue], playRes: (Double, Double)?) {
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n")
+        let lines = text.components(separatedBy: .newlines)
         var formatFields: [String] = []
         var width = 0.0
         var height = 0.0
@@ -235,19 +234,7 @@ public enum SubtitleParser {
                     let end = parseASSTimestamp(field("end", default: 2)), end > start
                 else { continue }
                 let rawText = field("text", default: 9)
-                var position = SubtitlePosition()
-                if let override = rawText.range(of: #"\\an(\d)"#, options: .regularExpression) {
-                    let digits = String(rawText[override]).dropFirst(3)
-                    if let value = Int(digits), (1...9).contains(value) { position.alignment = value }
-                }
-                if let posRange = rawText.range(of: #"\\pos\(([\d.]+),([\d.]+)\)"#, options: .regularExpression) {
-                    let inside = rawText[posRange].dropFirst(5).dropLast()
-                    let coords = inside.split(separator: ",").compactMap { Double($0) }
-                    if coords.count == 2, width > 0, height > 0 {
-                        position.xPercent = coords[0] / width * 100
-                        position.yPercent = coords[1] / height * 100
-                    }
-                }
+                let position = assPosition(from: rawText, width: width, height: height)
                 let text = stripTags(rawText)
                 if !text.isEmpty {
                     cues.append(
@@ -257,6 +244,23 @@ public enum SubtitleParser {
             }
         }
         return (cues.sorted { $0.start < $1.start }, width > 0 && height > 0 ? (width, height) : nil)
+    }
+
+    private static func assPosition(from rawText: String, width: Double, height: Double) -> SubtitlePosition {
+        var position = SubtitlePosition()
+        if let override = rawText.range(of: #"\\an(\d)"#, options: .regularExpression) {
+            if let value = Int(rawText[override].dropFirst(3)), (1...9).contains(value) {
+                position.alignment = value
+            }
+        }
+        if let posRange = rawText.range(of: #"\\pos\(([\d.]+),([\d.]+)\)"#, options: .regularExpression) {
+            let coords = rawText[posRange].dropFirst(5).dropLast().split(separator: ",").compactMap { Double($0) }
+            if coords.count == 2, width > 0, height > 0 {
+                position.xPercent = coords[0] / width * 100
+                position.yPercent = coords[1] / height * 100
+            }
+        }
+        return position
     }
 
     private static func splitASSFields(_ text: String, count: Int) -> [String] {
@@ -303,9 +307,9 @@ public enum SubtitleParser {
     private static func xmlAttributes(_ raw: String) -> [String: String] {
         var result: [String: String] = [:]
         guard let regex = try? NSRegularExpression(pattern: #"([\w:-]+)\s*=\s*["']([^"']*)["']"#) else { return result }
-        let ns = raw as NSString
-        for match in regex.matches(in: raw, range: NSRange(location: 0, length: ns.length)) {
-            result[ns.substring(with: match.range(at: 1))] = ns.substring(with: match.range(at: 2))
+        let nsRaw = raw as NSString
+        for match in regex.matches(in: raw, range: NSRange(location: 0, length: nsRaw.length)) {
+            result[nsRaw.substring(with: match.range(at: 1))] = nsRaw.substring(with: match.range(at: 2))
         }
         return result
     }
