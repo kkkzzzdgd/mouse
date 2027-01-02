@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for package in MouseCore MouseNetworking MousePersistence MouseSpiderJS MouseSniffer; do
+          for package in MouseCore MouseNetworking MousePersistence MouseAppServices MouseSpiderJS MouseSniffer; do
             echo "=== Testing $package ==="
             swift test --package-path "Packages/$package" --parallel
           done

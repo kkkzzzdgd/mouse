@@ -2,16 +2,18 @@ import XCTest
 
 final class MouseLaunchUITests: XCTestCase {
     @MainActor
-    func testLaunchShowsBuildInformation() {
+    func testLaunchShowsM2TabsAndSubscriptionSettings() {
         let app = XCUIApplication()
         app.launch()
 
-        let rootVisible = app.navigationBars["Mouse"].waitForExistence(timeout: 15)
-        XCTAssertTrue(rootVisible, "the root screen must appear")
-
-        for identifier in ["build-info.version", "build-info.commit", "build-info.run"] {
-            let exists = app.descendants(matching: .any)[identifier].exists
-            XCTAssertTrue(exists, "\(identifier) must be on the root screen")
+        let tabs = app.tabBars.buttons
+        for title in ["首页", "搜索", "我的", "设置"] {
+            XCTAssertTrue(tabs[title].waitForExistence(timeout: 15), "missing tab \(title)")
         }
+
+        tabs["设置"].tap()
+        XCTAssertTrue(app.staticTexts["订阅管理"].waitForExistence(timeout: 5))
+        app.staticTexts["订阅管理"].tap()
+        XCTAssertTrue(app.navigationBars["订阅管理"].waitForExistence(timeout: 5))
     }
 }

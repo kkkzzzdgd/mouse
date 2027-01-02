@@ -1,22 +1,13 @@
-import MouseSupport
 import SwiftUI
 
 @main
 struct MouseApp: App {
-    @StateObject private var model = AppModel(buildInfo: AppBuildInfo.current(isDebug: isDebugBuild))
+    @StateObject private var rootModel = AppRootModel()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(model)
+                .environmentObject(rootModel)
         }
     }
 }
-
-private let isDebugBuild: Bool = {
-    #if DEBUG
-    true
-    #else
-    false
-    #endif
-}()

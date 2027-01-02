@@ -25,6 +25,12 @@ settings:
 packages:
   MouseCore:
     path: Packages/MouseCore
+  MouseNetworking:
+    path: Packages/MouseNetworking
+  MousePersistence:
+    path: Packages/MousePersistence
+  MouseAppServices:
+    path: Packages/MouseAppServices
 targets:
   Mouse:
     type: application
@@ -35,6 +41,16 @@ targets:
     dependencies:
       - package: MouseCore
         product: MouseSupport
+      - package: MouseCore
+        product: MouseModels
+      - package: MouseCore
+        product: MouseSearch
+      - package: MouseNetworking
+        product: MouseNetworking
+      - package: MousePersistence
+        product: MousePersistence
+      - package: MouseAppServices
+        product: MouseAppServices
     info:
       path: Mouse/Info.plist
       properties:
