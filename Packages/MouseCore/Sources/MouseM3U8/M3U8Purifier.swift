@@ -281,7 +281,7 @@ public struct M3U8Purifier: Sendable {
         for index in 1..<(blocks.count - 1) {
             let hit = evaluateBreak(
                 blocks[index], neighbors: (blocks[index - 1], blocks[index + 1]),
-                runs: (left: runs[index - 1], middle: runs[index], right: runs[index + 1]),
+                runs: RunTriple(left: runs[index - 1], middle: runs[index], right: runs[index + 1]),
                 context: BreakContext(
                     all: segments, uriCounts: uriCounts, totalDuration: totalDuration, repeats: fingerprints))
             guard !hit.indices.isEmpty else { continue }
@@ -302,9 +302,15 @@ public struct M3U8Purifier: Sendable {
         let repeats: [String: Int]
     }
 
+    private struct RunTriple {
+        let left: SeriesRun?
+        let middle: SeriesRun?
+        let right: SeriesRun?
+    }
+
     private func evaluateBreak(
         _ block: [M3U8Segment], neighbors: (before: [M3U8Segment], after: [M3U8Segment]),
-        runs: (left: SeriesRun?, middle: SeriesRun?, right: SeriesRun?),
+        runs: RunTriple,
         context: BreakContext
     ) -> (indices: Set<Int>, reason: String) {
         let before = neighbors.before
