@@ -133,8 +133,38 @@ static char *do_call_static_string(JNIEnv *env, const char *class_name, const ch
     return copy;
 }
 
+static void mouse_reg_trace_handler(int sig, siginfo_t *info, void *ctx) {
+    ucontext_t *uc = (ucontext_t *)ctx;
+    char buf[1024];
+    int n = snprintf(buf, sizeof(buf), "MouseJVM-REG sig=%d si_addr=%p pc=%p\n", sig,
+                     info ? info->si_addr : 0, (void *)(uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss));
+    write(2, buf, n);
+    for (int i = 0; i < 28; i += 4) {
+        n = snprintf(buf, sizeof(buf), "  x%d=%p x%d=%p x%d=%p x%d=%p\n", i,
+                     (void *)(uintptr_t)uc->uc_mcontext->__ss.__x[i],
+                     (void *)(uintptr_t)uc->uc_mcontext->__ss.__x[i + 1],
+                     (void *)(uintptr_t)uc->uc_mcontext->__ss.__x[i + 2],
+                     (void *)(uintptr_t)uc->uc_mcontext->__ss.__x[i + 3]);
+        write(2, buf, n);
+    }
+    n = snprintf(buf, sizeof(buf), "  x28=%p fp=%p lr=%p sp=%p\n",
+                 (void *)(uintptr_t)uc->uc_mcontext->__ss.__x[28],
+                 (void *)(uintptr_t)uc->uc_mcontext->__ss.__fp,
+                 (void *)(uintptr_t)uc->uc_mcontext->__ss.__lr,
+                 (void *)(uintptr_t)uc->uc_mcontext->__ss.__sp);
+    write(2, buf, n);
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
 static void *jvm_host_thread_main(void *unused) {
     (void)unused;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = mouse_reg_trace_handler;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
     pthread_mutex_lock(&g_lock);
     while (g_queue_head == NULL) {
         pthread_cond_wait(&g_cond, &g_lock);
