@@ -153,6 +153,17 @@ static void mouse_reg_trace_handler(int sig, siginfo_t *info, void *ctx) {
                  (void *)(uintptr_t)uc->uc_mcontext->__ss.__lr,
                  (void *)(uintptr_t)uc->uc_mcontext->__ss.__sp);
     write(2, buf, n);
+    uintptr_t pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    uintptr_t lr = (uintptr_t)uc->uc_mcontext->__ss.__lr;
+    for (int idx = 0; idx < 2; idx++) {
+        uintptr_t addr = idx == 0 ? pc : lr;
+        Dl_info dli;
+        if (dladdr((void *)addr, &dli) && dli.dli_sname) {
+            unsigned long off = addr - (unsigned long)dli.dli_saddr;
+            n = snprintf(buf, sizeof(buf), "  %s symbol=%s + 0x%lx\n", idx == 0 ? "PC" : "LR", dli.dli_sname, off);
+            write(2, buf, n);
+        }
+    }
     signal(sig, SIG_DFL);
     raise(sig);
 }
