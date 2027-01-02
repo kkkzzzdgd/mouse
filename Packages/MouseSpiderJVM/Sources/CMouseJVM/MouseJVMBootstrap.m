@@ -155,13 +155,18 @@ static void mouse_reg_trace_handler(int sig, siginfo_t *info, void *ctx) {
     write(2, buf, n);
     uintptr_t pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
     uintptr_t lr = (uintptr_t)uc->uc_mcontext->__ss.__lr;
-    for (int idx = 0; idx < 2; idx++) {
-        uintptr_t addr = idx == 0 ? pc : lr;
+    for (int idx = 0; idx < 32; idx++) {
+        uintptr_t addr = uc->uc_mcontext->__ss.__x[idx < 29 ? idx : idx];
+        if (idx == 29) addr = (uintptr_t)uc->uc_mcontext->__ss.__lr;
+        if (idx == 30) addr = pc;
+        if (idx == 31) continue;
         Dl_info dli;
-        if (dladdr((void *)addr, &dli) && dli.dli_sname) {
+        if (dladdr((void *)addr, &dli) && dli.dli_sname && (addr & 0x3) == 0) {
             unsigned long off = addr - (unsigned long)dli.dli_saddr;
-            n = snprintf(buf, sizeof(buf), "  %s symbol=%s + 0x%lx\n", idx == 0 ? "PC" : "LR", dli.dli_sname, off);
-            write(2, buf, n);
+            if (off < 0x40000) {
+                n = snprintf(buf, sizeof(buf), "  reg[%d] symbol=%s + 0x%lx\n", idx, dli.dli_sname, off);
+                write(2, buf, n);
+            }
         }
     }
     signal(sig, SIG_DFL);
