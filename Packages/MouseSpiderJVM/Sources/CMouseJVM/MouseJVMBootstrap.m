@@ -41,11 +41,9 @@ void *mouse_embedded_dlopen(const char *path, int mode) {
         return NULL;
     }
     if (path == NULL && (mode & RTLD_FIRST)) {
-        Dl_info image = {0};
-        if (!dladdr((const void *)&JNI_CreateJavaVM, &image) || !image.dli_fname) {
-            return NULL;
-        }
-        return realLoader(image.dli_fname, mode | RTLD_NOLOAD);
+        // Return the global symbol scope so os::dll_lookup can find statically linked JNI
+        // symbols (Java_java_lang_System_registerNatives etc.) via -export_dynamic.
+        return realLoader(NULL, RTLD_DEFAULT);
     }
     return realLoader(path, mode);
 }
