@@ -80,9 +80,10 @@ public enum SubtitleParser {
     public static func parseASSTimestamp(_ raw: String) -> TimeInterval? {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let s = Double(parts[2])
+        guard parts.count == 3, let hours = Double(parts[0]), let minutes = Double(parts[1]),
+            let seconds = Double(parts[2])
         else { return nil }
-        return h * 3600 + m * 60 + s
+        return hours * 3600 + minutes * 60 + seconds
     }
 
     static func stripTags(_ raw: String) -> String {
@@ -159,37 +160,35 @@ public enum SubtitleParser {
             let rightPart = parts[1].trimmingCharacters(in: .whitespaces)
             let tokens = rightPart.split(separator: " ").map(String.init)
             guard let end = tokens.first.flatMap(parseTimestamp), end > start else { continue }
-            let settings = Array(tokens.dropFirst())
 
-            var alignment: Int? = nil
-            var xPercent: Double? = nil
-            var yPercent: Double? = nil
-            for setting in settings {
-                let kv = setting.split(separator: ":", maxSplits: 1).map(String.init)
-                guard kv.count == 2 else { continue }
-                switch kv[0] {
-                case "align":
-                    alignment = mapVTTAlign(kv[1])
-                case "line":
-                    let numStr = kv[1].replacingOccurrences(of: "%", with: "")
-                    if let v = Double(numStr) {
-                        if kv[1].hasSuffix("%") { yPercent = v }
-                    }
-                case "position":
-                    xPercent = Double(kv[1].replacingOccurrences(of: "%", with: ""))
-                default:
-                    break
-                }
-            }
+            let pos = vttPosition(from: Array(tokens.dropFirst()))
             let textLines = lines.dropFirst().map(stripTags).filter { !$0.isEmpty }
             let body = textLines.joined(separator: "\n")
             guard !body.isEmpty else { continue }
             cues.append(
                 SubtitleCue(
                     id: id, start: start, end: end, text: body,
-                    position: SubtitlePosition(alignment: alignment, xPercent: xPercent, yPercent: yPercent)))
+                    position: pos))
         }
         return cues.sorted { $0.start < $1.start }
+    }
+
+    private static func vttPosition(from settings: [String]) -> SubtitlePosition {
+        var alignment: Int?
+        var xPercent: Double?
+        var yPercent: Double?
+        for setting in settings {
+            let pair = setting.split(separator: ":", maxSplits: 1).map(String.init)
+            guard pair.count == 2 else { continue }
+            switch pair[0] {
+            case "align": alignment = mapVTTAlign(pair[1])
+            case "line":
+                if pair[1].hasSuffix("%"), let value = Double(pair[1].dropLast()) { yPercent = value }
+            case "position": xPercent = Double(pair[1].replacingOccurrences(of: "%", with: ""))
+            default: break
+            }
+        }
+        return SubtitlePosition(alignment: alignment, xPercent: xPercent, yPercent: yPercent)
     }
 
     private static func mapVTTAlign(_ value: String) -> Int? {
@@ -205,8 +204,7 @@ public enum SubtitleParser {
     // MARK: - ASS
 
     static func parseASS(_ text: String) -> (cues: [SubtitleCue], playRes: (Double, Double)?) {
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n")
+        let lines = text.components(separatedBy: .newlines)
         var formatFields: [String] = []
         var width = 0.0
         var height = 0.0
@@ -236,19 +234,7 @@ public enum SubtitleParser {
                     let end = parseASSTimestamp(field("end", default: 2)), end > start
                 else { continue }
                 let rawText = field("text", default: 9)
-                var position = SubtitlePosition()
-                if let override = rawText.range(of: #"\\an(\d)"#, options: .regularExpression) {
-                    let digits = String(rawText[override]).dropFirst(3)
-                    if let value = Int(digits), (1...9).contains(value) { position.alignment = value }
-                }
-                if let posRange = rawText.range(of: #"\\pos\(([\d.]+),([\d.]+)\)"#, options: .regularExpression) {
-                    let inside = rawText[posRange].dropFirst(5).dropLast()
-                    let xy = inside.split(separator: ",").compactMap { Double($0) }
-                    if xy.count == 2, width > 0, height > 0 {
-                        position.xPercent = xy[0] / width * 100
-                        position.yPercent = xy[1] / height * 100
-                    }
-                }
+                let position = assPosition(from: rawText, width: width, height: height)
                 let text = stripTags(rawText)
                 if !text.isEmpty {
                     cues.append(
@@ -258,6 +244,23 @@ public enum SubtitleParser {
             }
         }
         return (cues.sorted { $0.start < $1.start }, width > 0 && height > 0 ? (width, height) : nil)
+    }
+
+    private static func assPosition(from rawText: String, width: Double, height: Double) -> SubtitlePosition {
+        var position = SubtitlePosition()
+        if let override = rawText.range(of: #"\\an(\d)"#, options: .regularExpression) {
+            if let value = Int(rawText[override].dropFirst(3)), (1...9).contains(value) {
+                position.alignment = value
+            }
+        }
+        if let posRange = rawText.range(of: #"\\pos\(([\d.]+),([\d.]+)\)"#, options: .regularExpression) {
+            let coords = rawText[posRange].dropFirst(5).dropLast().split(separator: ",").compactMap { Double($0) }
+            if coords.count == 2, width > 0, height > 0 {
+                position.xPercent = coords[0] / width * 100
+                position.yPercent = coords[1] / height * 100
+            }
+        }
+        return position
     }
 
     private static func splitASSFields(_ text: String, count: Int) -> [String] {
@@ -304,17 +307,17 @@ public enum SubtitleParser {
     private static func xmlAttributes(_ raw: String) -> [String: String] {
         var result: [String: String] = [:]
         guard let regex = try? NSRegularExpression(pattern: #"([\w:-]+)\s*=\s*["']([^"']*)["']"#) else { return result }
-        let ns = raw as NSString
-        for match in regex.matches(in: raw, range: NSRange(location: 0, length: ns.length)) {
-            result[ns.substring(with: match.range(at: 1))] = ns.substring(with: match.range(at: 2))
+        let nsRaw = raw as NSString
+        for match in regex.matches(in: raw, range: NSRange(location: 0, length: nsRaw.length)) {
+            result[nsRaw.substring(with: match.range(at: 1))] = nsRaw.substring(with: match.range(at: 2))
         }
         return result
     }
 
     private static func parseTTMLTime(_ raw: String) -> TimeInterval? {
         let value = raw.trimmingCharacters(in: .whitespaces)
-        if let s = value.range(of: #"^(\d+(?:\.\d+)?)s$"#, options: .regularExpression) {
-            return Double(value[s].dropLast())
+        if let matchRange = value.range(of: #"^(\d+(?:\.\d+)?)s$"#, options: .regularExpression) {
+            return Double(value[matchRange].dropLast())
         }
         if value.hasSuffix("ms") { return Double(value.dropLast(2)).map { $0 / 1000 } }
         if let frames = Double(value.replacingOccurrences(of: "f", with: "")), value.hasSuffix("f") {

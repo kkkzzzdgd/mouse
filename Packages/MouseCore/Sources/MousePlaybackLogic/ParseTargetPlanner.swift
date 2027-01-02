@@ -86,10 +86,10 @@ public enum ParseTargetPlanner {
         for name in dataHeaders.names {
             if let value = dataHeaders[name] { headers.set(value, for: name) }
         }
-        if let ua = inner["user-agent"]?.stringValue ?? root["user-agent"]?.stringValue,
-            !ua.trimmingCharacters(in: .whitespaces).isEmpty
+        if let userAgent = inner["user-agent"]?.stringValue ?? root["user-agent"]?.stringValue,
+            !userAgent.trimmingCharacters(in: .whitespaces).isEmpty
         {
-            headers.set(ua, for: "User-Agent")
+            headers.set(userAgent, for: "User-Agent")
         }
         if let referer = inner["referer"]?.stringValue ?? root["referer"]?.stringValue,
             !referer.trimmingCharacters(in: .whitespaces).isEmpty

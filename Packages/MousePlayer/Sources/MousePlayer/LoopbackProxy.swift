@@ -92,9 +92,9 @@ public final class LoopbackProxy: @unchecked Sendable {
             }
             var rangeHeader: String?
             for rawLine in text.split(separator: "\r\n").dropFirst() {
-                let kv = rawLine.split(separator: ":", maxSplits: 1)
-                if kv.count == 2, kv[0].trimmingCharacters(in: .whitespaces).lowercased() == "range" {
-                    rangeHeader = kv[1].trimmingCharacters(in: .whitespaces)
+                let pair = rawLine.split(separator: ":", maxSplits: 1)
+                if pair.count == 2, pair[0].trimmingCharacters(in: .whitespaces).lowercased() == "range" {
+                    rangeHeader = pair[1].trimmingCharacters(in: .whitespaces)
                 }
             }
             self.fetchAndForward(connection: connection, target: target, rangeHeader: rangeHeader)
