@@ -150,7 +150,7 @@ static void *jvm_host_thread_main(void *unused) {
     snprintf(homeOpt, sizeof(homeOpt), "-Djava.home=%s", first->runtime_dir);
     snprintf(cpOpt, sizeof(cpOpt), "-Djava.class.path=%s", first->class_path);
 
-    char *argStrings[12];
+    char *argStrings[14];
     int count = 0;
     argStrings[count++] = strdup(homeOpt);
     argStrings[count++] = strdup(cpOpt);
@@ -161,7 +161,8 @@ static void *jvm_host_thread_main(void *unused) {
     argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
     argStrings[count++] = strdup("-Xss16m");
     argStrings[count++] = strdup("-Xint");
-    JavaVMOption options[12];
+    argStrings[count++] = strdup("-Xlog:os+dll=debug,jni+resolve=debug");
+    JavaVMOption options[14];
     memset(options, 0, sizeof(options));
     for (int i = 0; i < count; i++) options[i].optionString = argStrings[i];
 
