@@ -188,12 +188,15 @@ jobs:
           done
           find "$RUNNER_TEMP/s1-dd/Build/Products" -name '*.xctest' -type d -exec ls -la {} \; | head -n 20
           set +e
+          MOUSE_JVM_VERBOSE=1 SIMCTL_CHILD_MOUSE_JVM_VERBOSE=1 \
           xcodebuild test-without-building \
             -scheme "$SCHEME" \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath "$RUNNER_TEMP/s1-dd" \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/s1-test.log" | grep -E "S1-JVM|MouseJVM|Test Case|Test Suite|passed|failed|error:|Runtime:|Exception" | tail -n 100
+            2>&1 | tee "$RUNNER_TEMP/s1-test.log" > /dev/null
+          echo "=== Filtered test output ==="
+          grep -E "S1-JVM|Test Case|Test Suite|passed|failed|error:|\[Loaded|\[Dynamic|\[Registering JNI" "$RUNNER_TEMP/s1-test.log" | head -n 160 || true
           TEST_EXIT="${PIPESTATUS[0]}"
           set -e
           echo "TEST_EXIT=$TEST_EXIT"
