@@ -48,7 +48,7 @@ int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error
     snprintf(homeOpt, sizeof(homeOpt), "-Djava.home=%s", runtime_dir);
     snprintf(cpOpt, sizeof(cpOpt), "-Djava.class.path=%s", class_path);
 
-    char *argStrings[10];
+    char *argStrings[12];
     int count = 0;
     argStrings[count++] = strdup(homeOpt);
     argStrings[count++] = strdup(cpOpt);
@@ -58,8 +58,12 @@ int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error
     argStrings[count++] = strdup("-Xmx256m");
     argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
     argStrings[count++] = strdup("-Xint");
+    if (getenv("MOUSE_JVM_VERBOSE") != NULL) {
+        argStrings[count++] = strdup("-verbose:jni");
+        argStrings[count++] = strdup("-verbose:class");
+    }
 
-    JavaVMOption options[10];
+    JavaVMOption options[12];
     memset(options, 0, sizeof(options));
     for (int i = 0; i < count; i++) {
         options[i].optionString = argStrings[i];
