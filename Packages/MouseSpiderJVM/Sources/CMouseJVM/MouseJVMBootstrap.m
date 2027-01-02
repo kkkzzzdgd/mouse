@@ -199,10 +199,10 @@ static void *jvm_host_thread_main(void *unused) {
     argStrings[count++] = strdup("-Djava.awt.headless=true");
     argStrings[count++] = strdup("-Dfile.encoding=UTF-8");
     argStrings[count++] = strdup("-Xmx256m");
-    argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
     argStrings[count++] = strdup("-Xss16m");
     argStrings[count++] = strdup("-Xint");
-    argStrings[count++] = strdup("-Xlog:os=debug,jni+resolve=debug");
+    argStrings[count++] = strdup("-XX:-UseCompressedClassPointers");
+    argStrings[count++] = strdup("-XX:-UseCompactObjectHeaders");
     JavaVMOption options[14];
     memset(options, 0, sizeof(options));
     for (int i = 0; i < count; i++) options[i].optionString = argStrings[i];
