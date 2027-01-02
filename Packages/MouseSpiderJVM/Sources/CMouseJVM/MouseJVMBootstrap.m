@@ -169,6 +169,26 @@ static void mouse_reg_trace_handler(int sig, siginfo_t *info, void *ctx) {
             }
         }
     }
+    // Hex dump 64 bytes before PC so we can disassemble the exact faulting instruction locally.
+    uint32_t *ins = (uint32_t *)pc;
+    char hexline[256];
+    for (int k = -8; k < 4; k++) {
+        n = snprintf(hexline, sizeof(hexline), "%08x ", ins[k]);
+        write(2, hexline, n);
+    }
+    write(2, "
+", 1);
+    // Also dump first 64 bytes of memory at x0 (which is 0x11... pointer)
+    uintptr_t x0 = (uintptr_t)uc->uc_mcontext->__ss.__x[0];
+    n = snprintf(buf, sizeof(buf), "x0_mem:");
+    write(2, buf, n);
+    for (int k = 0; k < 16; k++) {
+        uint64_t v = *(uint64_t *)(x0 + k * 8);
+        n = snprintf(hexline, sizeof(hexline), " %p", (void *)(uintptr_t)v);
+        write(2, hexline, n);
+    }
+    write(2, "
+", 1);
     signal(sig, SIG_DFL);
     raise(sig);
 }
