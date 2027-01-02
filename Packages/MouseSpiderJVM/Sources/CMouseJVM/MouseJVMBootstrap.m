@@ -1,6 +1,7 @@
 #include "MouseJVMBootstrap.h"
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,11 +12,21 @@
 #import <jni.h>
 
 static JavaVM *g_vm = NULL;
+static JNIEnv *g_env = NULL;
 static bool g_started = false;
 
+// Dedicated large-stack thread that hosts the Zero VM for its whole lifetime.
+// Zero interprets bytecode on the native C stack, so attaching from default 512 KB
+// worker threads (or running JNI_CreateJavaVM on them) exhausts the native stack
+// during System.<clinit>. A 32 MB pthread plus -Xss16m avoids native stack overflow.
+static pthread_t g_jvm_thread;
+static bool g_thread_created = false;
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
+static struct Job *g_queue_head = NULL;
+static struct Job *g_queue_tail = NULL;
+
 // The pinned STATIC_BUILD JVM calls dlopen(NULL, RTLD_FIRST) for its native libraries.
-// In a SwiftPM bundle host that resolves to the test runner executable rather than this image.
-// Bind only this image's static references to a hidden wrapper (same trick as the reference probe).
 __attribute__((visibility("hidden")))
 void *mouse_embedded_dlopen(const char *path, int mode) __asm__("_dlopen");
 
@@ -39,124 +50,30 @@ void *mouse_embedded_dlopen(const char *path, int mode) {
     return realLoader(path, mode);
 }
 
-#include <execinfo.h>
+enum JobKind { JOB_INIT = 0, JOB_CALL_STRING = 1 };
 
-static void mouse_crash_trace_handler(int sig, siginfo_t *info, void *ctx) {
-    (void)ctx;
-    char line[256];
-    int n = snprintf(line, sizeof(line), "MouseJVM-CRASH signal=%d si_addr=%p\n", sig, info ? info->si_addr : NULL);
-    write(2, line, n);
-    void *frames[64];
-    int count = backtrace(frames, 64);
-    for (int i = 0; i < count; i++) {
-        Dl_info dli;
-        if (dladdr(frames[i], &dli) && dli.dli_sname) {
-            unsigned long off = (unsigned long)frames[i] - (unsigned long)dli.dli_saddr;
-            n = snprintf(line, sizeof(line), "  #%d %s + 0x%lx (%s)\n", i, dli.dli_sname, off, dli.dli_fname ? dli.dli_fname : "?");
-        } else {
-            Dl_info img;
-            dladdr(frames[i], &img);
-            n = snprintf(line, sizeof(line), "  #%d %p (unknown)\n", i, frames[i]);
-            (void)img;
-        }
-        write(2, line, n);
-    }
-    signal(sig, SIG_DFL);
-    raise(sig);
-}
-
-static void install_mouse_crash_trace(void) {
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_sigaction = mouse_crash_trace_handler;
-    sa.sa_flags = SA_SIGINFO;
-    sigaction(SIGSEGV, &sa, NULL);
-    sigaction(SIGBUS, &sa, NULL);
-}
-
-int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error_out, int error_out_size) {
-    if (g_started) {
-        return JNI_OK;
-    }
-    fprintf(stderr, "MouseJVM-SYMS JNI_CreateJavaVM=%p regSystem=%p regLoader=%p JVM_CurrentTimeMillis=%p\n",
-            (void *)&JNI_CreateJavaVM,
-            dlsym(RTLD_DEFAULT, "Java_java_lang_System_registerNatives"),
-            dlsym(RTLD_DEFAULT, "Java_java_lang_ClassLoader_registerNatives"),
-            dlsym(RTLD_DEFAULT, "JVM_CurrentTimeMillis"));
-    install_mouse_crash_trace();
-    setenv("JAVA_HOME", runtime_dir, 1);
-
-    char homeOpt[2048];
-    char cpOpt[2048];
-    snprintf(homeOpt, sizeof(homeOpt), "-Djava.home=%s", runtime_dir);
-    snprintf(cpOpt, sizeof(cpOpt), "-Djava.class.path=%s", class_path);
-
-    char *argStrings[12];
-    int count = 0;
-    argStrings[count++] = strdup(homeOpt);
-    argStrings[count++] = strdup(cpOpt);
-    argStrings[count++] = strdup("-Duser.dir=/tmp");
-    argStrings[count++] = strdup("-Djava.awt.headless=true");
-    argStrings[count++] = strdup("-Dfile.encoding=UTF-8");
-    argStrings[count++] = strdup("-Xmx256m");
-    argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
-    argStrings[count++] = strdup("-Xint");
-    if (getenv("MOUSE_JVM_VERBOSE") != NULL) {
-        argStrings[count++] = strdup("-verbose:jni");
-        argStrings[count++] = strdup("-verbose:class");
-    }
-
-    JavaVMOption options[12];
-    memset(options, 0, sizeof(options));
-    for (int i = 0; i < count; i++) {
-        options[i].optionString = argStrings[i];
-    }
-
-    JavaVMInitArgs settings;
-    memset(&settings, 0, sizeof(settings));
-    settings.version = JNI_VERSION_1_8;
-    settings.nOptions = count;
-    settings.options = options;
-    settings.ignoreUnrecognized = JNI_FALSE;
-
-    JNIEnv *env = NULL;
-    jint result = JNI_CreateJavaVM(&g_vm, (void **)&env, &settings);
-    for (int i = 0; i < count; i++) {
-        free(argStrings[i]);
-    }
-    if (result != JNI_OK) {
-        if (error_out && error_out_size > 0) {
-            snprintf(error_out, error_out_size, "JNI_CreateJavaVM failed with %d", result);
-        }
-        g_vm = NULL;
-        return result;
-    }
-    g_started = true;
-    return JNI_OK;
-}
-
-bool mouse_jvm_is_running(void) {
-    return g_started;
-}
+struct Job {
+    enum JobKind kind;
+    char runtime_dir[2048];
+    char class_path[2048];
+    char class_name[256];
+    char method_name[128];
+    char signature[128];
+    char *arg0;
+    char *arg1;
+    int done;
+    int result_int;
+    char *result_str;
+    struct Job *next;
+};
 
 static JNIEnv *attached_env(void) {
-    if (!g_started || !g_vm) {
-        return NULL;
-    }
-    JNIEnv *env = NULL;
-    if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_8) != JNI_OK) {
-        if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&env, NULL) != JNI_OK) {
-            return NULL;
-        }
-    }
-    return env;
+    if (!g_started || !g_vm) return NULL;
+    return g_env;
 }
 
-char *mouse_jvm_call_static_string(const char *class_name, const char *method_name, const char *signature, const char *arg0, const char *arg1) {
-    JNIEnv *env = attached_env();
-    if (!env) {
-        return NULL;
-    }
+static char *do_call_static_string(JNIEnv *env, const char *class_name, const char *method_name,
+                                   const char *signature, const char *arg0, const char *arg1) {
     jclass cls = (*env)->FindClass(env, class_name);
     if (!cls) {
         if ((*env)->ExceptionCheck(env)) {
@@ -168,13 +85,13 @@ char *mouse_jvm_call_static_string(const char *class_name, const char *method_na
     jmethodID mid = (*env)->GetStaticMethodID(env, cls, method_name, signature);
     if (!mid) {
         if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionDescribe(env);
             (*env)->ExceptionClear(env);
         }
         (*env)->DeleteLocalRef(env, cls);
         return NULL;
     }
 
-    // Count Java String reference parameters from the JNI method descriptor (e.g. "(Ljava/lang/String;I)V").
     int argCount = 0;
     if (signature && signature[0] == '(') {
         const char *p = signature + 1;
@@ -216,6 +133,158 @@ char *mouse_jvm_call_static_string(const char *class_name, const char *method_na
     if (result) (*env)->DeleteLocalRef(env, result);
     (*env)->DeleteLocalRef(env, cls);
     return copy;
+}
+
+static void *jvm_host_thread_main(void *unused) {
+    (void)unused;
+    pthread_mutex_lock(&g_lock);
+    while (g_queue_head == NULL) {
+        pthread_cond_wait(&g_cond, &g_lock);
+    }
+    struct Job *first = g_queue_head;
+    g_queue_head = g_queue_head->next;
+    if (g_queue_head == NULL) g_queue_tail = NULL;
+    pthread_mutex_unlock(&g_lock);
+
+    setenv("JAVA_HOME", first->runtime_dir, 1);
+    char homeOpt[2048];
+    char cpOpt[2048];
+    snprintf(homeOpt, sizeof(homeOpt), "-Djava.home=%s", first->runtime_dir);
+    snprintf(cpOpt, sizeof(cpOpt), "-Djava.class.path=%s", first->class_path);
+
+    char *argStrings[12];
+    int count = 0;
+    argStrings[count++] = strdup(homeOpt);
+    argStrings[count++] = strdup(cpOpt);
+    argStrings[count++] = strdup("-Duser.dir=/tmp");
+    argStrings[count++] = strdup("-Djava.awt.headless=true");
+    argStrings[count++] = strdup("-Dfile.encoding=UTF-8");
+    argStrings[count++] = strdup("-Xmx256m");
+    argStrings[count++] = strdup("-XX:CompressedClassSpaceSize=128m");
+    argStrings[count++] = strdup("-Xss16m");
+    argStrings[count++] = strdup("-Xint");
+    JavaVMOption options[12];
+    memset(options, 0, sizeof(options));
+    for (int i = 0; i < count; i++) options[i].optionString = argStrings[i];
+
+    JavaVMInitArgs settings;
+    memset(&settings, 0, sizeof(settings));
+    settings.version = JNI_VERSION_1_8;
+    settings.nOptions = count;
+    settings.options = options;
+    settings.ignoreUnrecognized = JNI_FALSE;
+
+    jint result = JNI_CreateJavaVM(&g_vm, (void **)&g_env, &settings);
+    for (int i = 0; i < count; i++) free(argStrings[i]);
+    if (result != JNI_OK) {
+        g_vm = NULL;
+        first->result_int = result;
+    } else {
+        g_started = true;
+        first->result_int = JNI_OK;
+        fprintf(stderr, "MouseJVM: Zero VM started on dedicated 32 MB stack thread.\n");
+    }
+
+    pthread_mutex_lock(&g_lock);
+    first->done = 1;
+    pthread_cond_broadcast(&g_cond);
+    pthread_mutex_unlock(&g_lock);
+
+    while (true) {
+        pthread_mutex_lock(&g_lock);
+        while (g_queue_head == NULL) {
+            pthread_cond_wait(&g_cond, &g_lock);
+        }
+        struct Job *job = g_queue_head;
+        g_queue_head = g_queue_head->next;
+        if (g_queue_head == NULL) g_queue_tail = NULL;
+        pthread_mutex_unlock(&g_lock);
+
+        if (job->kind == JOB_CALL_STRING) {
+            job->result_str = do_call_static_string(g_env, job->class_name, job->method_name,
+                                                    job->signature, job->arg0, job->arg1);
+        }
+
+        pthread_mutex_lock(&g_lock);
+        job->done = 1;
+        pthread_cond_broadcast(&g_cond);
+        pthread_mutex_unlock(&g_lock);
+    }
+    return NULL;
+}
+
+static void submit_job_and_wait(struct Job *job) {
+    pthread_mutex_lock(&g_lock);
+    job->next = NULL;
+    if (g_queue_tail) {
+        g_queue_tail->next = job;
+        g_queue_tail = job;
+    } else {
+        g_queue_head = job;
+        g_queue_tail = job;
+    }
+    pthread_cond_signal(&g_cond);
+    while (!job->done) {
+        pthread_cond_wait(&g_cond, &g_lock);
+    }
+    pthread_mutex_unlock(&g_lock);
+}
+
+int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error_out, int error_out_size) {
+    if (g_started) {
+        return JNI_OK;
+    }
+    struct Job job;
+    memset(&job, 0, sizeof(job));
+    job.kind = JOB_INIT;
+    snprintf(job.runtime_dir, sizeof(job.runtime_dir), "%s", runtime_dir);
+    snprintf(job.class_path, sizeof(job.class_path), "%s", class_path);
+
+    pthread_mutex_lock(&g_lock);
+    if (!g_thread_created) {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 32UL * 1024UL * 1024UL);
+        int rc = pthread_create(&g_jvm_thread, &attr, jvm_host_thread_main, NULL);
+        pthread_attr_destroy(&attr);
+        if (rc != 0) {
+            pthread_mutex_unlock(&g_lock);
+            if (error_out && error_out_size > 0) {
+                snprintf(error_out, error_out_size, "pthread_create failed with %d", rc);
+            }
+            return rc;
+        }
+        g_thread_created = true;
+    }
+    pthread_mutex_unlock(&g_lock);
+
+    submit_job_and_wait(&job);
+    if (job.result_int != JNI_OK) {
+        g_vm = NULL;
+        if (error_out && error_out_size > 0) {
+            snprintf(error_out, error_out_size, "JNI_CreateJavaVM failed with %d", job.result_int);
+        }
+        return job.result_int;
+    }
+    return JNI_OK;
+}
+
+bool mouse_jvm_is_running(void) {
+    return g_started;
+}
+
+char *mouse_jvm_call_static_string(const char *class_name, const char *method_name, const char *signature, const char *arg0, const char *arg1) {
+    if (!g_started || !g_env) return NULL;
+    struct Job job;
+    memset(&job, 0, sizeof(job));
+    job.kind = JOB_CALL_STRING;
+    snprintf(job.class_name, sizeof(job.class_name), "%s", class_name);
+    snprintf(job.method_name, sizeof(job.method_name), "%s", method_name);
+    snprintf(job.signature, sizeof(job.signature), "%s", signature);
+    job.arg0 = (char *)arg0;
+    job.arg1 = (char *)arg1;
+    submit_job_and_wait(&job);
+    return job.result_str;
 }
 
 int64_t mouse_jvm_call_static_long(const char *class_name, const char *method_name) {
