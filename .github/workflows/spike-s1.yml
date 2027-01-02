@@ -194,10 +194,12 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath "$RUNNER_TEMP/s1-dd" \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee "$RUNNER_TEMP/s1-test.log" > /dev/null
-          echo "=== Filtered test output ==="
-          grep -E "S1-JVM|Test Case|Test Suite|passed|failed|error:|\[Loaded|\[Dynamic|\[Registering JNI" "$RUNNER_TEMP/s1-test.log" | head -n 160 || true
-          TEST_EXIT="${PIPESTATUS[0]}"
+            > "$RUNNER_TEMP/s1-test.log" 2>&1
+          TEST_EXIT=$?
+          echo "=== Tail of raw test log (last 120 lines) ==="
+          tail -n 120 "$RUNNER_TEMP/s1-test.log" || true
+          echo "=== S1-JVM report lines ==="
+          grep -E "S1-JVM" "$RUNNER_TEMP/s1-test.log" || true
           set -e
           echo "TEST_EXIT=$TEST_EXIT"
           if [ "$TEST_EXIT" != "0" ]; then
