@@ -5,19 +5,19 @@ import Testing
 @Suite("M3U8 parsing and rewriting")
 struct M3U8ParserTests {
     @Test("Parses master playlist variants with attributes and resolves relative URIs")
-    func master() throws {
+    func multiVariant() throws {
         let text =
             "\u{FEFF}#EXTM3U\n"
             + "#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\n"
             + "1080/index.m3u8\n" + "#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n" + "360/index.m3u8\n"
         let playlist = try #require(M3U8Parser.parse(baseURL: "https://cdn.test/vod/play.m3u8?token=x", content: text))
-        #expect(playlist.isMaster)
+        #expect(playlist.isMultiVariant)
         #expect(playlist.variants.count == 2)
         #expect(playlist.variants.first?.resolution == "1920x1080")
         #expect(playlist.variants.first?.codecs == "avc1.640028,mp4a.40.2")
         #expect(playlist.variants.first?.absoluteURI == "https://cdn.test/vod/1080/index.m3u8")
         let rewritten = M3U8Parser.rewriteURIs(in: playlist) { "http://127.0.0.1:8888/proxy?n=\($0.count)" }
-        let rendered = M3U8Parser.renderMaster(rewritten)
+        let rendered = M3U8Parser.renderMultiVariant(rewritten)
         #expect(rendered.contains("http://127.0.0.1:8888/proxy"))
         #expect(!rendered.contains("1080/index.m3u8"))
     }
@@ -161,8 +161,8 @@ struct M3U8PurifierTests {
         #expect(result.removedCount == 0)
         #expect(
             M3U8Parser.parse(baseURL: "https://cdn.main.test/x.m3u8", content: result.content)?.segments.count == 20)
-        let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nsub.m3u8\n"
-        let masterResult = M3U8Purifier().purify(baseURL: "https://cdn.main.test/m.m3u8", content: master)
-        #expect(masterResult.content == master && masterResult.removedCount == 0)
+        let multiVariant = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nsub.m3u8\n"
+        let multiVariantResult = M3U8Purifier().purify(baseURL: "https://cdn.main.test/m.m3u8", content: multiVariant)
+        #expect(multiVariantResult.content == multiVariant && multiVariantResult.removedCount == 0)
     }
 }

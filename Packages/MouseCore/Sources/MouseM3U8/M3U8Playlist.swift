@@ -1,6 +1,6 @@
 import Foundation
 
-/// One variant stream of a master playlist (`#EXT-X-STREAM-INF`).
+/// One variant stream of a multi-variant playlist (`#EXT-X-STREAM-INF`).
 public struct M3U8Variant: Sendable, Hashable {
     public var uri: String
     public var absoluteURI: String
@@ -45,21 +45,21 @@ public struct M3U8Segment: Sendable, Hashable {
     }
 }
 
-/// Parsed HLS playlist (either master or media).
+/// Parsed HLS playlist (either multi-variant or media).
 public struct M3U8Playlist: Sendable, Hashable {
     public var baseURL: String
-    public var isMaster: Bool
+    public var isMultiVariant: Bool
     public var variants: [M3U8Variant]
     public var segments: [M3U8Segment]
     public var targetDuration: Double
     public var hasEndList: Bool
 
     public init(
-        baseURL: String, isMaster: Bool, variants: [M3U8Variant], segments: [M3U8Segment],
+        baseURL: String, isMultiVariant: Bool, variants: [M3U8Variant], segments: [M3U8Segment],
         targetDuration: Double, hasEndList: Bool
     ) {
         self.baseURL = baseURL
-        self.isMaster = isMaster
+        self.isMultiVariant = isMultiVariant
         self.variants = variants
         self.segments = segments
         self.targetDuration = targetDuration
@@ -127,11 +127,12 @@ public enum M3U8Parser {
         }.filter { !$0.isEmpty }
 
         guard rawLines.first == "#EXTM3U" else { return nil }
-        let isMaster = rawLines.contains { $0.hasPrefix("#EXT-X-STREAM-INF") }
-        return isMaster ? parseMaster(baseURL: baseURL, lines: rawLines) : parseMedia(baseURL: baseURL, lines: rawLines)
+        let isMultiVariant = rawLines.contains { $0.hasPrefix("#EXT-X-STREAM-INF") }
+        return isMultiVariant
+            ? parseMultiVariant(baseURL: baseURL, lines: rawLines) : parseMedia(baseURL: baseURL, lines: rawLines)
     }
 
-    private static func parseMaster(baseURL: String, lines: [String]) -> M3U8Playlist {
+    private static func parseMultiVariant(baseURL: String, lines: [String]) -> M3U8Playlist {
         var variants: [M3U8Variant] = []
         var pending: [String: String] = [:]
         var targetDuration = 0.0
@@ -154,7 +155,7 @@ public enum M3U8Parser {
             }
         }
         return M3U8Playlist(
-            baseURL: baseURL, isMaster: true, variants: variants, segments: [],
+            baseURL: baseURL, isMultiVariant: true, variants: variants, segments: [],
             targetDuration: targetDuration, hasEndList: hasEndList)
     }
 
@@ -196,10 +197,13 @@ public enum M3U8Parser {
                 // Media-level tags (PLAYLIST-TYPE, MEDIA-SEQUENCE, PROGRAM-DATE-TIME) and other tags.
                 globalTags.append(line)
             } else {
+                var tags = pendingTags
+                let safeTitle = title.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " ")
+                tags.insert("#EXTINF:\(formatDuration(duration)),\(safeTitle)", at: 0)
                 segments.append(
-                    makeSegment(
-                        baseURL: baseURL, uri: line, tags: pendingTags,
-                        discontinuity: discontinuity, duration: duration, title: title))
+                    M3U8Segment(
+                        uri: line, absoluteURI: absoluteURL(base: baseURL, uri: line),
+                        duration: duration, title: title, tags: tags, discontinuityBefore: discontinuity))
                 pendingTags = []
                 duration = 0
                 title = ""
@@ -207,19 +211,8 @@ public enum M3U8Parser {
             }
         }
         return M3U8Playlist(
-            baseURL: baseURL, isMaster: false, variants: [], segments: segments,
+            baseURL: baseURL, isMultiVariant: false, variants: [], segments: segments,
             targetDuration: targetDuration, hasEndList: hasEndList)
-    }
-
-    private static func makeSegment(
-        baseURL: String, uri: String, tags: [String], discontinuity: Bool, duration: Double, title: String
-    ) -> M3U8Segment {
-        var tags = tags
-        let safeTitle = title.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " ")
-        tags.insert("#EXTINF:\(formatDuration(duration)),\(safeTitle)", at: 0)
-        return M3U8Segment(
-            uri: uri, absoluteURI: absoluteURL(base: baseURL, uri: uri), duration: duration, title: title,
-            tags: tags, discontinuityBefore: discontinuity)
     }
 
     static func durationValue(_ line: String) -> Double? {
@@ -260,7 +253,7 @@ public enum M3U8Parser {
 
     /// Serializes a media playlist preserving segment tags and ordering.
     ///
-    /// Master playlists are handled by ``renderMaster(_:)``.
+    /// Multi-variant playlists are handled by ``renderMultiVariant(_:)``.
     public static func renderMedia(_ playlist: M3U8Playlist, headerExtras: [String] = []) -> String {
         var out = ["#EXTM3U"]
         out.append(String(format: "#EXT-X-TARGETDURATION:%d", Int(playlist.targetDuration.rounded(.up))))
@@ -279,7 +272,7 @@ public enum M3U8Parser {
         return out.joined(separator: "\n") + "\n"
     }
 
-    public static func renderMaster(_ playlist: M3U8Playlist) -> String {
+    public static func renderMultiVariant(_ playlist: M3U8Playlist) -> String {
         var out = ["#EXTM3U"]
         for variant in playlist.variants {
             var attr = "BANDWIDTH=\(max(variant.bandwidth, 1))"

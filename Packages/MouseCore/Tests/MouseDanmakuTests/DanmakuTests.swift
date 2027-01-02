@@ -75,9 +75,9 @@ struct DanmakuLayoutTests {
                 // Within the same frame, two items on the same lane must not overlap horizontally.
                 let sameLane = visible.filter { $0.lane == item.lane && $0.item.mode == item.item.mode }
                 if sameLane.count > 1, item.item.mode != .top {
-                    let xs = sameLane.map { layout.positionX($0, at: time) }.sorted()
-                    for index in 1..<xs.count {
-                        #expect(xs[index] - xs[index - 1] >= 120)
+                    let positions = sameLane.map { layout.positionX($0, at: time) }.sorted()
+                    for index in 1..<positions.count {
+                        #expect(positions[index] - positions[index - 1] >= 120)
                     }
                 }
             }

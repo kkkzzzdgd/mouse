@@ -1,4 +1,3 @@
-// swiftlint:disable no_print_debugging
 import AVFoundation
 import Foundation
 @testable import MousePlayer
@@ -221,16 +220,15 @@ struct PlayerSpikeTests {
         mkv.stop()
 
         let before = rssMB()
-        let hd = MpvEngine()
-        try await hd.load(PlaybackItem(url: origin + "/1080p60.mp4"))
-        hd.play()
+        let hdPlayer = MpvEngine()
+        try await hdPlayer.load(PlaybackItem(url: origin + "/1080p60.mp4"))
+        hdPlayer.play()
         try await Task.sleep(nanoseconds: 5_000_000_000)
         let after = rssMB()
-        let hdSnap = hd.snapshot()
+        let hdSnap = hdPlayer.snapshot()
         report(
             "SPIKE-S3 mpv 1080p60: pos=\(hdSnap.position) dur=\(hdSnap.duration) rssBeforeMB=\(String(format: "%.1f", before)) rssAfterMB=\(String(format: "%.1f", after)) deltaMB=\(String(format: "%.1f", after - before))"
         )
-        hd.stop()
+        hdPlayer.stop()
     }
 }
-// swiftlint:enable no_print_debugging
