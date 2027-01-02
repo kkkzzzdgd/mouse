@@ -113,6 +113,14 @@ jobs:
           find "$RUNNER_TEMP/libffi-extract" -name 'libffi.a' -type f | head -n 1 >> "$RUNNER_TEMP/static-libs.txt"
           sed 's/^/-Wl,-force_load,/' "$RUNNER_TEMP/static-libs.txt" | tr '\n' ' ' > "$RUNNER_TEMP/ldflags.txt"
           printf ' -Wl,-export_dynamic' >> "$RUNNER_TEMP/ldflags.txt"
+          echo "=== Static archive list ==="
+          cat "$RUNNER_TEMP/static-libs.txt"
+          echo "=== Symbol probe ==="
+          while read -r liba; do
+            if nm -arch arm64 "$liba" 2>/dev/null | grep -q "Java_java_lang_System_initProperties\|JNI_CreateJavaVM"; then
+              echo "FOUND in $liba"
+            fi
+          done < "$RUNNER_TEMP/static-libs.txt"
           wc -c "$RUNNER_TEMP/ldflags.txt"
 
       - name: Build for testing on iOS Simulator
@@ -194,7 +202,7 @@ jobs:
             echo "=== Looking for JVM hs_err logs on the simulator ==="
             find "$HOME/Library/Developer/CoreSimulator" -name 'hs_err_pid*.log' -mmin -30 2>/dev/null | head -n 2 | while read -r errfile; do
               echo "--- $errfile ---"
-              head -n 120 "$errfile"
+              grep -A 80 -E 'Native frames|Instructions near|Register to memory|Internal exceptions' "$errfile" | head -n 120 || head -n 150 "$errfile"
             done
             exit 1
           fi
