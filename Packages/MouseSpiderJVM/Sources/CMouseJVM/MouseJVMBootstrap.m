@@ -1,10 +1,12 @@
 #include "MouseJVMBootstrap.h"
 
 #include <dlfcn.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #import <jni.h>
 
@@ -37,10 +39,51 @@ void *mouse_embedded_dlopen(const char *path, int mode) {
     return realLoader(path, mode);
 }
 
+#include <execinfo.h>
+
+static void mouse_crash_trace_handler(int sig, siginfo_t *info, void *ctx) {
+    (void)ctx;
+    char line[256];
+    int n = snprintf(line, sizeof(line), "MouseJVM-CRASH signal=%d si_addr=%p\n", sig, info ? info->si_addr : NULL);
+    write(2, line, n);
+    void *frames[64];
+    int count = backtrace(frames, 64);
+    for (int i = 0; i < count; i++) {
+        Dl_info dli;
+        if (dladdr(frames[i], &dli) && dli.dli_sname) {
+            unsigned long off = (unsigned long)frames[i] - (unsigned long)dli.dli_saddr;
+            n = snprintf(line, sizeof(line), "  #%d %s + 0x%lx (%s)\n", i, dli.dli_sname, off, dli.dli_fname ? dli.dli_fname : "?");
+        } else {
+            Dl_info img;
+            dladdr(frames[i], &img);
+            n = snprintf(line, sizeof(line), "  #%d %p (unknown)\n", i, frames[i]);
+            (void)img;
+        }
+        write(2, line, n);
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void install_mouse_crash_trace(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = mouse_crash_trace_handler;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+}
+
 int mouse_jvm_start(const char *runtime_dir, const char *class_path, char *error_out, int error_out_size) {
     if (g_started) {
         return JNI_OK;
     }
+    fprintf(stderr, "MouseJVM-SYMS JNI_CreateJavaVM=%p regSystem=%p regLoader=%p JVM_CurrentTimeMillis=%p\n",
+            (void *)&JNI_CreateJavaVM,
+            dlsym(RTLD_DEFAULT, "Java_java_lang_System_registerNatives"),
+            dlsym(RTLD_DEFAULT, "Java_java_lang_ClassLoader_registerNatives"),
+            dlsym(RTLD_DEFAULT, "JVM_CurrentTimeMillis"));
+    install_mouse_crash_trace();
     setenv("JAVA_HOME", runtime_dir, 1);
 
     char homeOpt[2048];
