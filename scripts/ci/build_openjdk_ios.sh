@@ -92,7 +92,17 @@ void os::Posix::ucontext_set_pc(ucontext_t * uc, address pc) {
 #endif
 }"""
 if old_ctx in text:
-    os_bsd.write_text(text.replace(old_ctx, new_ctx, 1))
+    text = text.replace(old_ctx, new_ctx, 1)
+# Make crash reporting non-fatal on Zero/BSD (otherwise hs_err writing itself crashes).
+text = text.replace(
+    "void os::print_context(outputStream* st, const void* context) {\n  ShouldNotCallThis();\n}",
+    "void os::print_context(outputStream* st, const void* context) {\n}",
+)
+text = text.replace(
+    "void os::print_register_info(outputStream *st, const void *context, int& continuation) {\n  ShouldNotCallThis();\n}",
+    "void os::print_register_info(outputStream *st, const void *context, int& continuation) {\n}",
+)
+os_bsd.write_text(text)
 replace_once(
     "src/hotspot/os/bsd/os_bsd.cpp",
     "#endif\n    Arguments::set_java_home(buf);",
