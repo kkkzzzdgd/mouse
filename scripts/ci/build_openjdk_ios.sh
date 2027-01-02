@@ -96,11 +96,20 @@ if old_ctx in text:
 # Make crash reporting non-fatal on Zero/BSD (otherwise hs_err writing itself crashes).
 text = text.replace(
     "void os::print_context(outputStream* st, const void* context) {\n  ShouldNotCallThis();\n}",
-    "void os::print_context(outputStream* st, const void* context) {\n}",
+    "void os::print_context(outputStream* st, const void* context) {\n  if (!context) return;\n  const ucontext_t* uc = (const ucontext_t*)context;\n  st->print_cr(\"pc=0x%016x lr=0x%016x sp=0x%016x fp=0x%016x\", (address)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss), (address)uc->uc_mcontext->__ss.__lr, (address)uc->uc_mcontext->__ss.__sp, (address)uc->uc_mcontext->__ss.__fp);\n}",
 )
 text = text.replace(
     "void os::print_register_info(outputStream *st, const void *context, int& continuation) {\n  ShouldNotCallThis();\n}",
-    "void os::print_register_info(outputStream *st, const void *context, int& continuation) {\n}",
+    "void os::print_register_info(outputStream *st, const void *context, int& continuation) {\n  continuation = 0;\n}",
+)
+# Provide frame/bcp accessors so error reporting's stack walker can read native frames via print_context.
+text = text.replace(
+    "frame os::fetch_frame_from_context(const void* ucVoid) {\n  ShouldNotCallThis();\n  return frame();\n}",
+    "frame os::fetch_frame_from_context(const void* ucVoid) {\n  return frame();\n}",
+)
+text = text.replace(
+    "intptr_t* os::fetch_bcp_from_context(const void* ucVoid) {\n  ShouldNotCallThis();\n  return nullptr;\n}",
+    "intptr_t* os::fetch_bcp_from_context(const void* ucVoid) {\n  return nullptr;\n}",
 )
 os_bsd.write_text(text)
 replace_once(
