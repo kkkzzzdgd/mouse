@@ -169,26 +169,23 @@ static void mouse_reg_trace_handler(int sig, siginfo_t *info, void *ctx) {
             }
         }
     }
-    // Hex dump 64 bytes before PC so we can disassemble the exact faulting instruction locally.
-    uint32_t *ins = (uint32_t *)pc;
+    uintptr_t hex_pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    uint32_t *ins = (uint32_t *)(hex_pc - 32);
     char hexline[256];
-    for (int k = -8; k < 4; k++) {
-        n = snprintf(hexline, sizeof(hexline), "%08x ", ins[k]);
+    for (int k = 0; k < 12; k++) {
+        n = snprintf(hexline, sizeof(hexline), "%08x ", (unsigned int)ins[k]);
         write(2, hexline, n);
     }
-    write(2, "
-", 1);
-    // Also dump first 64 bytes of memory at x0 (which is 0x11... pointer)
+    write(2, "\n", 1);
     uintptr_t x0 = (uintptr_t)uc->uc_mcontext->__ss.__x[0];
     n = snprintf(buf, sizeof(buf), "x0_mem:");
     write(2, buf, n);
     for (int k = 0; k < 16; k++) {
         uint64_t v = *(uint64_t *)(x0 + k * 8);
-        n = snprintf(hexline, sizeof(hexline), " %p", (void *)(uintptr_t)v);
+        n = snprintf(hexline, sizeof(hexline), " %llx", (unsigned long long)v);
         write(2, hexline, n);
     }
-    write(2, "
-", 1);
+    write(2, "\n", 1);
     signal(sig, SIG_DFL);
     raise(sig);
 }
