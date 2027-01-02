@@ -190,6 +190,11 @@ jobs:
           set -e
           echo "TEST_EXIT=$TEST_EXIT"
           if [ "$TEST_EXIT" != "0" ]; then
-            tail -n 80 "$RUNNER_TEMP/s1-test.log"
+            tail -n 60 "$RUNNER_TEMP/s1-test.log"
+            echo "=== Looking for JVM hs_err logs on the simulator ==="
+            find "$HOME/Library/Developer/CoreSimulator" -name 'hs_err_pid*.log' -mmin -30 2>/dev/null | head -n 2 | while read -r errfile; do
+              echo "--- $errfile ---"
+              head -n 120 "$errfile"
+            done
             exit 1
           fi
